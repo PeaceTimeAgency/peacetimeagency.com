@@ -1,4 +1,6 @@
+
 import { Hero } from "@/components/layout/Hero";
+import { MusicSpotlight } from "@/components/layout/MusicSpotlight";
 import { Services } from "@/components/layout/Services";
 import { OurCreators } from "@/components/layout/OurCreators";
 import { GrowthPhases } from "@/components/layout/GrowthPhases";
@@ -14,10 +16,13 @@ export const revalidate = 0;
 export default async function Home() {
   const creators = await getCreatorsFromDb();
   const settings = await getSiteSettingsFromDb();
-  
+
   return (
     <main className="flex min-h-screen flex-col bg-background">
       <Hero settings={settings.hero} />
+
+      <MusicSpotlight />
+
       <Services settings={settings.services} />
       <GrowthPhases settings={settings.growthPhases} />
       <WhosLiveNow settings={settings.liveSection} initialCreators={creators} />
