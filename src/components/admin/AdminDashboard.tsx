@@ -69,7 +69,8 @@ export default function AdminDashboard() {
   const handleSaveAll = async (updatedCreators: Creator[]) => {
     setSaving(true);
     try {
-      await saveCreatorsAction(updatedCreators);
+      const result = await saveCreatorsAction(updatedCreators);
+      if (!result.success) throw new Error(result.error || "Save failed");
       setCreators(updatedCreators);
       setEditingCreator(null);
       showToast("Data saved successfully.", "success");
@@ -102,7 +103,8 @@ export default function AdminDashboard() {
       } else {
         newNews.unshift(article);
       }
-      await saveNewsAction(newNews);
+      const result = await saveNewsAction(newNews);
+      if (!result.success) throw new Error(result.error || "Save failed");
       setNews(newNews);
       setEditingArticle(null);
       showToast("News article saved.", "success");
@@ -512,7 +514,7 @@ function CreatorEditModal({
                     <input
                       required
                       value={formData.id}
-                      onChange={(e) => setFormData({ ...formData, id: e.target.value })}
+                      readOnly
                       className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-3 text-white focus:outline-none focus:ring-1 focus:ring-primary/60 transition-all font-mono"
                     />
                   </div>
