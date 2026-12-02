@@ -15,10 +15,14 @@ import {
 import { Article } from "@/lib/news";
 import { CreatorSchema, ArticleSchema, SiteSettingsSchema } from "@/lib/validation";
 import { z } from "zod";
+import { timingSafeEqual } from "node:crypto";
 
 const SESSIONCookieName = "admin_session_pta";
 
 export async function loginWithPin(pin: string) {
+  if (!process.env.UPSTASH_REDIS_REST_URL || !process.env.UPSTASH_REDIS_REST_TOKEN) {
+    return { error: "Authentication service unavailable." };
+  }
   const headerList = await headers();
   const ip = headerList.get("x-forwarded-for")?.split(',')[0] || "unknown";
   const rateLimitKey = `login_attempts:${ip}`;
@@ -33,15 +37,15 @@ export async function loginWithPin(pin: string) {
       return { error: "Too many attempts. Locked for 15 minutes." };
     }
   } catch (e) {
-    // Fail-safe if Redis is down in dev
     console.error("Rate limit check failed", e);
+    return { error: "Authentication service unavailable." };
   }
 
   const correctPin = process.env.ADMIN_PIN;
   
   console.log(`[AUTH] Login attempt received.`);
   
-  if (!correctPin || pin !== correctPin) {
+  if (!correctPin || typeof pin !== "string" || Buffer.byteLength(pin) !== Buffer.byteLength(correctPin) || !timingSafeEqual(Buffer.from(pin), Buffer.from(correctPin))) {
     console.error("[AUTH] PIN mismatch");
     return { error: "Invalid PIN" };
   }
@@ -50,26 +54,18 @@ export async function loginWithPin(pin: string) {
   try { await redis.del(rateLimitKey); } catch(e) {}
 
   const sessionId = crypto.randomUUID();
-  const redisUrl = process.env.UPSTASH_REDIS_REST_URL;
-  const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
-
-  // ONLY attempt Redis if we have credentials OR we are in production
-  if (process.env.NODE_ENV === "production" || (redisUrl && redisToken)) {
-    try {
-      await redis.setex(`admin_session:${sessionId}`, 60 * 60 * 24, "valid");
-    } catch (error: any) {
-      if (process.env.NODE_ENV === "production") {
-        console.error('CRITICAL REDIS ERROR:', error.message);
-        return { error: `Database Connection Error: ${error.message}` };
-      }
-      // FALL THROUGH for development mock mode
-    }
+  try {
+    await redis.setex(`admin_session:${sessionId}`, 60 * 60 * 24, "valid");
+  } catch (error) {
+    console.error("Admin session creation failed", error);
+    return { error: "Authentication service unavailable." };
   }
 
   const cookieStore = await cookies();
   cookieStore.set(SESSIONCookieName, sessionId, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
     path: "/",
     maxAge: 60 * 60 * 24, // 24 hours
   });
@@ -103,7 +99,7 @@ export async function checkSession() {
 
   try {
     const isValid = await redis.get(`admin_session:${sessionId}`);
-    return !!isValid;
+    return isValid === "valid";
   } catch (e) {
     return false;
   }
@@ -123,7 +119,7 @@ export async function saveCreatorsAction(creators: Creator[]) {
   // Zod Validation
   try {
     z.array(CreatorSchema).parse(creators);
-    await saveCreatorsToDb(creators);
+    if (!(await saveCreatorsToDb(creators))) return { error: "Database save failed." };
     return { success: true };
   } catch (err: any) {
     return { error: "Validation failed: " + err.message };
@@ -142,7 +138,7 @@ export async function saveSiteSettingsAction(settings: SiteSettings) {
   
   try {
     SiteSettingsSchema.parse(settings);
-    await saveSiteSettingsToDb(settings);
+    if (!(await saveSiteSettingsToDb(settings))) return { error: "Database save failed." };
     return { success: true };
   } catch (err: any) {
     return { error: "Validation failed: " + err.message };
@@ -161,7 +157,7 @@ export async function saveNewsAction(news: Article[]) {
   
   try {
     z.array(ArticleSchema).parse(news);
-    await saveNewsToDb(news);
+    if (!(await saveNewsToDb(news))) return { error: "Database save failed." };
     return { success: true };
   } catch (err: any) {
     return { error: "Validation failed: " + err.message };
