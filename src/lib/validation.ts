@@ -2,21 +2,46 @@ import { z } from "zod";
 
 export const CreatorSchema = z.object({
   id: z.string().min(1),
-  name: z.string().min(2, "Name must be at least 2 characters"),
-  role: z.string(),
-  image: z.string().url("Invalid image URL").or(z.string().regex(/^\/.*$/, "Must be a relative path")),
-  socials: z.object({
-    tiktok: z.string().optional(),
-    instagram: z.string().optional(),
-    youtube: z.string().optional(),
-    twitch: z.string().optional(),
-    twitter: z.string().optional(),
+  name: z.string().min(2),
+  handle: z.string().min(1),
+  title: z.string().optional(),
+  description: z.string(),
+  image: z.string().url().or(
+    z.string().regex(/^\/.*$/)
+  ),
+  category: z.array(z.string()),
+  tags: z.array(z.string()),
+  tier: z.enum([
+    "staff", "top", "new", "recruiter"
+  ]).optional(),
+  stats: z.object({
+    followers: z.string(),
+    avgWatchTime: z.string(),
+    peakCCV: z.string(),
+    totalLikes: z.string(),
   }),
-  category: z.enum(["livenow", "staff", "top5", "newests", "all"]),
-  liveUrl: z.string().url().optional().or(z.literal("")),
-  bio: z.string().optional(),
-  backgroundUrl: z.string().url("Invalid background URL").or(z.string().regex(/^\/.*$/, "Must be a relative path")).optional(),
-  backgroundContrast: z.number().min(0).max(100).optional(),
+  socials: z.object({
+    tiktok: z.string(),
+    instagram: z.string().optional(),
+    twitter: z.string().optional(),
+    youtube: z.string().optional(),
+    discord: z.string().optional(),
+    twitch: z.string().optional(),
+    steam: z.string().optional(),
+    website: z.string().optional(),
+    x: z.string().optional(),
+    threads: z.string().optional(),
+    facebook: z.string().optional(),
+  }),
+  liveUrl: z.string().url()
+    .or(z.literal("")).optional(),
+  images: z.array(z.string()).optional(),
+  mediaAssets: z.array(z.string()).optional(),
+  backgroundUrl: z.string().url()
+    .or(z.string().regex(/^\/.*$/))
+    .or(z.literal("")).optional(),
+  backgroundContrast: z.number()
+    .min(0).max(100).optional(),
 });
 
 export const ApplyFormQuestionSchema = z.object({
