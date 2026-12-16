@@ -16,9 +16,9 @@ import { AdminConfirm } from "@/components/admin/ui/AdminConfirm";
 import { GlobalSearch } from "@/components/admin/ui/GlobalSearch";
 import { getSiteSettingsAction } from "@/app/admin/actions";
 import { SiteSettings } from "@/lib/creators-db";
-
+import AnalyticsDashboard from "./AnalyticsDashboard";
 export default function AdminDashboard() {
-  const [activeMainTab, setActiveMainTab] = useState<"creators" | "settings" | "news">("creators");
+const [activeMainTab, setActiveMainTab] = useState<"creators" | "settings" | "news" | "analytics">("creators");
   const [creators, setCreators] = useState<Creator[]>([]);
   const [news, setNews] = useState<Article[]>([]);
   const [loading, setLoading] = useState(true);
@@ -179,6 +179,19 @@ export default function AdminDashboard() {
               <Newspaper className="w-3.5 h-3.5" />
               News
             </button>
+            
+<button
+    onClick={() => setActiveMainTab("analytics")}
+    className={`flex items-center gap-2 px-5 py-2 rounded-lg text-xs font-black uppercase tracking-widest transition-all ${
+        activeMainTab === "analytics"
+            ? "bg-white/10 text-white shadow-lg"
+            : "text-foreground-muted hover:text-white"
+    }`}
+>
+    <LayoutDashboard className="w-3.5 h-3.5" />
+    Analytics
+</button>
+
             <button
               onClick={() => setActiveMainTab("settings")}
               className={`flex items-center gap-2 px-5 py-2 rounded-lg text-xs font-black uppercase tracking-widest transition-all ${
@@ -238,7 +251,7 @@ export default function AdminDashboard() {
           <button
             onClick={activeMainTab === "creators" ? fetchData : undefined}
             disabled={loading}
-            className={`h-11 w-11 flex items-center justify-center border border-white/10 rounded-xl bg-white/5 hover:bg-white/10 disabled:opacity-50 transition-all ${(activeMainTab === "settings" || activeMainTab === "news") && "hidden"}`}
+            className={`h-11 w-11 flex items-center justify-center border border-white/10 rounded-xl bg-white/5 hover:bg-white/10 disabled:opacity-50 transition-all ${(activeMainTab !== "creators") && "hidden"}`}
           >
             <RefreshCcw className={`w-4 h-4 text-foreground-muted ${loading ? "animate-spin" : ""}`} />
           </button>
@@ -304,7 +317,19 @@ export default function AdminDashboard() {
                 setEditingArticle={setEditingArticle} 
               />
             </motion.div>
-          ) : (
+  
+) : activeMainTab === "analytics" ? (
+    <motion.div
+        key="analytics"
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -20 }}
+        className="flex-1 min-h-0 overflow-auto"
+    >
+        <AnalyticsDashboard creators={creators} />
+    </motion.div>
+) : (
+
             <motion.div
               key="creators"
               initial={{ opacity: 0, x: -20 }}
