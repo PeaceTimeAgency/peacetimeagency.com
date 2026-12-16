@@ -1,0 +1,257 @@
+
+import {
+  LiveSession,
+  AnalyticsImportResult,
+  DEFAULT_ANALYTICS_TIMEZONE,
+} from "./types";
+
+function parseNumber(value: string): number {
+  const cleaned = value.trim();
+
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(cleaned)) {
+    throw new Error(`Invalid number: ${value}`);
+  }
+
+  const number = Number(cleaned.replace(/,/g, ""));
+
+  if (!Number.isSafeInteger(number) || number < 0) {
+    throw new Error(`Invalid number: ${value}`);
+  }
+
+  return number;
+}
+
+function parseDuration(value: string): number {
+  const text = value.trim();
+
+  const match = text.match(
+    /^(?:(\d+)h\s*)?(?:(\d+)m\s*)?(?:(\d+)s)?$/
+  );
+
+  if (!match || !text) {
+    throw new Error(`Invalid duration: ${value}`);
+  }
+
+  const seconds =
+    Number(match[1] || 0) * 3600 +
+    Number(match[2] || 0) * 60 +
+    Number(match[3] || 0);
+
+  if (!Number.isSafeInteger(seconds)) {
+    throw new Error(`Invalid duration: ${value}`);
+  }
+
+  return seconds;
+}
+
+function parseStartTime(
+  value: string,
+  timeZone: string
+): string {
+  const match = value.trim().match(
+    /^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2}):(\d{2})$/
+  );
+
+  if (!match) {
+    throw new Error(`Invalid start time: ${value}`);
+  }
+
+  const [, month, day, year, hour, minute, second] = match;
+
+  const target = Date.UTC(
+    Number(year),
+    Number(month) - 1,
+    Number(day),
+    Number(hour),
+    Number(minute),
+    Number(second)
+  );
+
+  const date = new Date(target);
+
+  if (
+    date.getUTCFullYear() !== Number(year) ||
+    date.getUTCMonth() + 1 !== Number(month) ||
+    date.getUTCDate() !== Number(day) ||
+    date.getUTCHours() !== Number(hour) ||
+    date.getUTCMinutes() !== Number(minute) ||
+    date.getUTCSeconds() !== Number(second)
+  ) {
+    throw new Error(`Invalid calendar date: ${value}`);
+  }
+
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  });
+
+  function localTimestamp(timestamp: number): number {
+    const parts = formatter.formatToParts(
+      new Date(timestamp)
+    );
+
+    const get = (type: string) =>
+      Number(parts.find((p) => p.type === type)?.value);
+
+    return Date.UTC(
+      get("year"),
+      get("month") - 1,
+      get("day"),
+      get("hour"),
+      get("minute"),
+      get("second")
+    );
+  }
+
+  const offsets = new Set<number>();
+
+  for (const hours of [-24, 0, 24]) {
+    const probe = target + hours * 3600000;
+    offsets.add(localTimestamp(probe) - probe);
+  }
+
+  const candidates = [...offsets]
+    .map((offset) => target - offset)
+    .filter((timestamp) =>
+      localTimestamp(timestamp) === target
+    );
+
+  if (candidates.length !== 1) {
+    throw new Error(
+      `Ambiguous or nonexistent local time: ${value}`
+    );
+  }
+
+  return new Date(candidates[0]).toISOString();
+}
+
+const HEADERS = new Set([
+  "live cover",
+  "diamonds",
+  "diamonds from multi-guest (as host)",
+  "impressions",
+  "viewers",
+  "pcu",
+  "live duration",
+  "acu",
+  "avg. watch duration per viewer",
+  "commenters",
+  "new followers",
+  "gifts",
+  "gifters",
+  "start time",
+  "analytics",
+]);
+
+export function parseTikTokAnalytics(
+  rawText: string,
+  creatorId: string,
+  timeZone: string = DEFAULT_ANALYTICS_TIMEZONE
+): AnalyticsImportResult {
+  if (!creatorId.trim()) {
+    throw new Error("A creator must be selected.");
+  }
+
+  const sessions: LiveSession[] = [];
+  const errors: AnalyticsImportResult["errors"] = [];
+  const seen = new Set<string>();
+
+  let duplicateCount = 0;
+  let totalRows = 0;
+
+  const importedAt = new Date().toISOString();
+  const lines = rawText.split(/\r?\n/);
+
+  lines.forEach((line, index) => {
+    const trimmed = line.trim();
+
+    if (!trimmed) return;
+
+    const columns = trimmed
+      .split("\t")
+      .map((column) => column.trim());
+
+    if (
+      columns.every((column) =>
+        HEADERS.has(column.toLowerCase())
+      )
+    ) {
+      return;
+    }
+
+    totalRows++;
+
+    try {
+      if (columns.length !== 13) {
+        throw new Error(
+          `Expected 13 columns, found ${columns.length}`
+        );
+      }
+
+      const startTime = parseStartTime(
+        columns[12],
+        timeZone
+      );
+
+      const id = `${creatorId}:${startTime}`;
+
+      const session: LiveSession = {
+        id,
+        creatorId,
+
+        startTime,
+        sourceStartTime: columns[12],
+        sourceTimeZone: timeZone,
+
+        diamonds: parseNumber(columns[0]),
+        multiGuestDiamonds: parseNumber(columns[1]),
+        impressions: parseNumber(columns[2]),
+        viewers: parseNumber(columns[3]),
+        peakConcurrentViewers: parseNumber(columns[4]),
+        durationSeconds: parseDuration(columns[5]),
+        averageConcurrentViewers: parseNumber(columns[6]),
+        averageWatchSeconds: parseDuration(columns[7]),
+        commenters: parseNumber(columns[8]),
+        newFollowers: parseNumber(columns[9]),
+        gifts: parseNumber(columns[10]),
+        gifters: parseNumber(columns[11]),
+
+        importedAt,
+      };
+
+      if (session.durationSeconds <= 0) {
+        throw new Error("Live duration must be positive.");
+      }
+
+      if (seen.has(id)) {
+        duplicateCount++;
+        return;
+      }
+
+      seen.add(id);
+      sessions.push(session);
+    } catch (error) {
+      errors.push({
+        line: index + 1,
+        message:
+          error instanceof Error
+            ? error.message
+            : "Unknown parsing error",
+        raw: line,
+      });
+    }
+  });
+
+  return {
+    sessions,
+    errors,
+    duplicateCount,
+    totalRows,
+  };
+}
