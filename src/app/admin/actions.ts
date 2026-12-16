@@ -115,14 +115,23 @@ export async function getCreatorsAction() {
 export async function saveCreatorsAction(creators: Creator[]) {
   const isAdmin = await checkSession();
   if (!isAdmin) throw new Error("Unauthorized");
-  
-  // Zod Validation
+
   try {
     z.array(CreatorSchema).parse(creators);
-    if (!(await saveCreatorsToDb(creators))) return { error: "Database save failed." };
+
+    console.log("[CREATOR SAVE] Validation passed");
+
+    if (!(await saveCreatorsToDb(creators))) {
+      console.error("[CREATOR SAVE] Database save failed");
+      return { error: "Database save failed." };
+    }
+
+    console.log("[CREATOR SAVE] Successfully saved");
     return { success: true };
+
   } catch (err: any) {
-    return { error: "Validation failed: " + err.message };
+    console.error("[CREATOR SAVE]", err);
+    return { error: "Creator save failed." };
   }
 }
 
