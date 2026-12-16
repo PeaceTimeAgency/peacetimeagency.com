@@ -11,9 +11,7 @@ export const CreatorSchema = z.object({
   ),
   category: z.array(z.string()),
   tags: z.array(z.string()),
-  tier: z.enum([
-    "staff", "top", "new", "recruiter"
-  ]).optional(),
+   tier: z.string().optional(),
   stats: z.object({
     followers: z.string(),
     avgWatchTime: z.string(),
