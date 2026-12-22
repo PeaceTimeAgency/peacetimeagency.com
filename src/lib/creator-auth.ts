@@ -432,3 +432,75 @@ export async function logoutCreator() {
 
   return { success: true };
 }
+
+function normalizeCreatorHandle(handle: string): string {
+  return handle.trim().replace(/^@/, "").toLowerCase();
+}
+
+export async function loginCreatorByHandle(
+  handle: string,
+  password: string
+) {
+  if (
+    typeof handle !== "string" ||
+    handle.length > 100 ||
+    !validPassword(password)
+  ) {
+    return { success: false };
+  }
+
+  const normalized = normalizeCreatorHandle(handle);
+
+  if (!/^[a-z0-9._]{1,24}$/.test(normalized)) {
+    return { success: false };
+  }
+
+  const { redis } = getDatabase();
+
+  const registry = await redis.get<string[]>(
+    "pta:creators_registry"
+  );
+
+  type LoginCreatorRecord = {
+    id: string;
+    handle: string;
+  };
+
+  let records: LoginCreatorRecord[] = [];
+
+  if (Array.isArray(registry) && registry.length > 0) {
+    const results = await Promise.all(
+      registry.map((id) =>
+        redis.get<LoginCreatorRecord>(
+          `pta:creator:${id}`
+        )
+      )
+    );
+
+    records = results.filter(
+      (record): record is LoginCreatorRecord =>
+        record !== null
+    );
+  } else {
+    const legacy = await redis.get<LoginCreatorRecord[]>(
+      "pta:creators_list"
+    );
+
+    if (Array.isArray(legacy)) {
+      records = legacy;
+    }
+  }
+
+  const matches = records.filter(
+    (creator) =>
+      validCreatorId(creator.id) &&
+      typeof creator.handle === "string" &&
+      normalizeCreatorHandle(creator.handle) === normalized
+  );
+
+  if (matches.length !== 1) {
+    return { success: false };
+  }
+
+  return loginCreator(matches[0].id, password);
+}
