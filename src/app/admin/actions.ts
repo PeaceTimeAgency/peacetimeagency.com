@@ -387,3 +387,37 @@ export async function saveNewsAction(news: Article[]) {
     return { error: "News save failed." };
   }
 }
+export async function getDatabaseStatusAction() {
+  if (!(await checkSession())) {
+    throw new Error("Unauthorized");
+  }
+
+  if (
+    !process.env.UPSTASH_REDIS_REST_URL ||
+    !process.env.UPSTASH_REDIS_REST_TOKEN
+  ) {
+    return { status: "unconfigured" };
+  }
+
+  try {
+    const registry = await redis.get<string[]>(
+      "pta:creators_registry"
+    );
+
+    const legacy = await redis.get<Creator[]>(
+      "pta:creators_list"
+    );
+
+    return {
+      status: "connected",
+      registryCount: Array.isArray(registry)
+        ? registry.length
+        : 0,
+      legacyCount: Array.isArray(legacy)
+        ? legacy.length
+        : 0,
+    };
+  } catch {
+    return { status: "unavailable" };
+  }
+}
