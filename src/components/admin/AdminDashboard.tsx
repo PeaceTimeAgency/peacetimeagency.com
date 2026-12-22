@@ -14,7 +14,7 @@ import { ArticleEditModal } from "@/components/admin/ArticleEditModal";
 import { useAdminToast } from "@/components/admin/ui/AdminToast";
 import { AdminConfirm } from "@/components/admin/ui/AdminConfirm";
 import { GlobalSearch } from "@/components/admin/ui/GlobalSearch";
-import { getSiteSettingsAction } from "@/app/admin/actions";
+import { getSiteSettingsAction, getDatabaseStatusAction } from "@/app/admin/actions";
 import { SiteSettings } from "@/lib/creators-db";
 import AnalyticsDashboard from "./AnalyticsDashboard";
 export default function AdminDashboard() {
@@ -22,6 +22,7 @@ const [activeMainTab, setActiveMainTab] = useState<"creators" | "settings" | "ne
   const [creators, setCreators] = useState<Creator[]>([]);
   const [news, setNews] = useState<Article[]>([]);
   const [loading, setLoading] = useState(true);
+  const [databaseStatus, setDatabaseStatus] = useState<{ status: string; registryCount?: number; legacyCount?: number } | null>(null);
   const [search, setSearch] = useState("");
   const [editingCreator, setEditingCreator] = useState<Creator | null>(null);
   const [editingArticle, setEditingArticle] = useState<Article | null>(null);
@@ -46,6 +47,10 @@ const [activeMainTab, setActiveMainTab] = useState<"creators" | "settings" | "ne
 
   const fetchData = async () => {
     setLoading(true);
+    setDatabaseStatus(null);
+    void getDatabaseStatusAction()
+      .then(setDatabaseStatus)
+      .catch(() => setDatabaseStatus({ status: "unavailable" }));
     try {
       const [creatorsData, settingsData] = await Promise.all([
         getCreatorsAction(),
@@ -131,7 +136,7 @@ const [activeMainTab, setActiveMainTab] = useState<"creators" | "settings" | "ne
     c.name.toLowerCase().includes(search.toLowerCase()) || c.handle.toLowerCase().includes(search.toLowerCase())
   );
 
-  const isMockMode = creators.length > 0 && !creators[0].id.includes('-');
+  const databaseConnected = databaseStatus?.status === "connected";
 
   return (
     <div className="w-full min-h-[90vh] flex flex-col bg-[#05060F]/80 border border-white/10 rounded-[32px] overflow-hidden shadow-[0_0_50px_rgba(0,0,0,0.5)] relative">
@@ -274,22 +279,20 @@ const [activeMainTab, setActiveMainTab] = useState<"creators" | "settings" | "ne
         </div>
       </div>
 
-      {/* Mock Mode Alert */}
-      {isMockMode && (
-        <motion.div 
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: "auto", opacity: 1 }}
-          className="bg-accent/10 border-b border-accent/20 px-8 py-2.5 flex items-center justify-between"
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-2 h-2 rounded-full bg-accent animate-ping" />
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-accent">
-              Mock Mode Active <span className="mx-2 text-white/20">|</span> Local Persistence Only
-            </p>
-          </div>
-          <p className="text-[9px] text-accent/60 font-medium">Redis credentials not found in environment.</p>
-        </motion.div>
-      )}
+      {/* Server-side database connectivity */}
+      <div role="status" className={`border-b px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 ${databaseConnected ? "bg-green-500/10 border-green-500/20 text-green-400" : "bg-accent/10 border-accent/20 text-accent"}`}>
+        <div className="flex items-center gap-3">
+          <div className="w-2 h-2 rounded-full bg-current" />
+          <p className="text-[10px] font-black uppercase tracking-[0.2em]">
+            {!databaseStatus ? "Checking database" : databaseConnected ? "Redis connected" : databaseStatus.status === "unconfigured" ? "Redis not configured" : "Database unavailable"}
+          </p>
+        </div>
+        <p className="text-[10px] font-medium">
+          {databaseConnected
+            ? `Registry: ${databaseStatus?.registryCount ?? 0} | Legacy: ${databaseStatus?.legacyCount ?? 0} | Storage source not verified`
+            : !databaseStatus ? "Checking server connection..." : "Verify server configuration before saving data."}
+        </p>
+      </div>
 
       {/* ── Main Content Area ── */}
       <div className="flex-1 flex flex-col min-h-0 relative z-10 overflow-hidden">
