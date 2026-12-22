@@ -107,7 +107,7 @@ export async function createCreatorInvitation(
     expiresAt,
   };
 
-  const result = await redis.eval<number[], number>(
+ const result = await redis.eval<(string | number)[], number>(
     `
     if redis.call("EXISTS", KEYS[1]) == 1 then
       return 0
