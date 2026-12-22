@@ -17,7 +17,7 @@ import { GlobalSearch } from "@/components/admin/ui/GlobalSearch";
 import { getSiteSettingsAction, getDatabaseStatusAction } from "@/app/admin/actions";
 import { SiteSettings } from "@/lib/creators-db";
 import AnalyticsDashboard from "./AnalyticsDashboard";
-import CreatorInvitationControls from "./CreatorInvitationControls";
+import CreatorInvitationControls from "../CreatorInvitationControls";
 export default function AdminDashboard() {
 const [activeMainTab, setActiveMainTab] = useState<"creators" | "settings" | "news" | "analytics">("creators");
   const [creators, setCreators] = useState<Creator[]>([]);
