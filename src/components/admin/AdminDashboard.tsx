@@ -17,6 +17,7 @@ import { GlobalSearch } from "@/components/admin/ui/GlobalSearch";
 import { getSiteSettingsAction, getDatabaseStatusAction } from "@/app/admin/actions";
 import { SiteSettings } from "@/lib/creators-db";
 import AnalyticsDashboard from "./AnalyticsDashboard";
+import CreatorInvitationControls from "./CreatorInvitationControls";
 export default function AdminDashboard() {
 const [activeMainTab, setActiveMainTab] = useState<"creators" | "settings" | "news" | "analytics">("creators");
   const [creators, setCreators] = useState<Creator[]>([]);
@@ -391,7 +392,10 @@ const [activeMainTab, setActiveMainTab] = useState<"creators" | "settings" | "ne
                           </div>
                         </div>
                       </div>
-
+<CreatorInvitationControls
+  creatorId={creator.id}
+  disabled={!databaseConnected || loading || saving}
+/>
                       <div className="absolute right-4 top-4 flex flex-col gap-2 opacity-0 group-hover:opacity-100 transition-all duration-300 translate-x-2 group-hover:translate-x-0">
                         <button
                           onClick={() => setEditingCreator(creator)}
