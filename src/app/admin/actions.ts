@@ -85,7 +85,7 @@ function validSessionId(value: string) {
 }
 
 async function incrementRateLimit(key: string) {
-  return await redis.eval<number>(
+return await redis.eval<number[], number>(
     `
       local attempts = redis.call("INCR", KEYS[1])
       if attempts == 1 or redis.call("TTL", KEYS[1]) < 0 then
