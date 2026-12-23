@@ -156,7 +156,7 @@ export async function getRosterAccountStatusAction() {
           candidateInternalId: null,
           status,
         };
-account?.creatorId === verified.internalId ? "Activated" : invitation?.creatorId === verified.internalId && invitation.expiresAt > Date.now() ? "Invitation pending" : "Identity approved" };
+
       }
       if (match.status !== "candidate" || match.candidateInternalIds.length !== 1) {
         return { ...base, status: match.status === "ambiguous" ? "Review required" : "Not linked" };
