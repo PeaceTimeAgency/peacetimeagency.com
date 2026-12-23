@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 
 import type { AgencyRosterCreator, AgencyRosterSnapshot } from "@/lib/roster/types";
-import { approveRosterIdentityAction, getRosterAccountStatusAction } from "@/app/admin/invitation-actions";
+import { approveRosterIdentityAction, getRosterAccountStatusAction, generateRosterInvitationAction, revokeRosterInvitationAction } from "@/app/admin/invitation-actions";
 import { getAgencyRosterAction } from "@/app/admin/roster-actions";
 
 type ImportIssue = {
@@ -43,6 +43,7 @@ const MAX_FILE_SIZE = 5 * 1024 * 1024;
 export default function RosterDashboard() {
   const [stored, setStored] = useState<AgencyRosterSnapshot | null>(null);
   const [accountStatus, setAccountStatus] = useState<{ importId: string; statuses: Record<string, string>; candidates: Record<string, string | null> } | null>(null);
+  const [issued, setIssued] = useState<{username: string; url: string; expiresAt: number} | null>(null);
   const [approving, setApproving] = useState(false);
   const [approvalMessage, setApprovalMessage] = useState("");
   const [accountError, setAccountError] = useState(false);
@@ -131,8 +132,38 @@ export default function RosterDashboard() {
     finally { setApproving(false); }
   }
 
+  async function manageInvitation(creator: AgencyRosterCreator, revoke = false) {
+    if (!stored || preview || approving || busy.current || accountStatus?.importId !== stored.importId) return;
+    const status = accountStatus.statuses[creator.tiktokCreatorId];
+    if (status !== "Invitation pending" && (revoke || status !== "Identity approved")) return;
+    if (!window.confirm(`${revoke ? "Revoke invitation for" : status === "Invitation pending" ? "Replace existing invitation for" : "Generate invitation for"} @${creator.username}?`)) return;
+    setApproving(true);
+    busy.current = true;
+    setIssued(null);
+    setApprovalMessage("");
+    try {
+      if (revoke) {
+        const result = await revokeRosterInvitationAction(creator.tiktokCreatorId, stored.importId);
+        setApprovalMessage(result.success ? "Invitation revoked." : result.error);
+      } else {
+        const result = await generateRosterInvitationAction(creator.tiktokCreatorId, stored.importId);
+        if (result.success) {
+          setIssued({username: creator.username, url: result.invitationUrl, expiresAt: result.expiresAt});
+          setApprovalMessage("Invitation generated.");
+        } else setApprovalMessage(result.error);
+      }
+    } catch { setApprovalMessage("Invitation result unavailable. Refresh before retrying."); }
+    finally {
+      setAccountStatus(null);
+      setReload(n => n + 1);
+      busy.current = false;
+      setApproving(false);
+    }
+  }
+
   function selectFile(selected: File | null) {
     if (busy.current) return;
+    setIssued(null);
     setSavedCount(null);
     setExpired(false);
     setFile(null);
@@ -425,6 +456,13 @@ export default function RosterDashboard() {
         </button>
       )}
       {approvalMessage && <p role="status" className="text-sm text-white/80">{approvalMessage}</p>}
+      {issued && !preview && <div className="rounded-xl border border-green-500/20 p-4 space-y-3">
+        <p className="font-bold">Invitation for @{issued.username}</p>
+        <p className="text-sm text-white/60">Expires {new Date(issued.expiresAt).toLocaleString()}. Share privately with this creator only.</p>
+        <input aria-label="Private invitation link" readOnly value={issued.url} className="w-full rounded bg-white/5 p-3 text-sm" onFocus={e => e.target.select()} />
+        <button type="button" className="rounded border border-white/20 px-3 py-2" onClick={async () => { try { await navigator.clipboard.writeText(issued.url); setApprovalMessage("Invitation copied."); } catch { setApprovalMessage("Select and copy the link manually."); } }}>Copy invitation</button>
+        <button type="button" className="ml-3 underline" onClick={() => setIssued(null)}>Hide link</button>
+      </div>}
       {(preview || stored) && (
         <>
           <div
@@ -660,8 +698,14 @@ export default function RosterDashboard() {
                         {preview ? "Save roster first" : accountError ? "Unavailable" :
                           accountStatus?.importId === stored?.importId && accountStatus ?
                             accountStatus.statuses[creator.tiktokCreatorId] ?? "Review required" : "Checking..."}
-                        {!preview && !accountError && accountStatus && accountStatus.importId === stored?.importId && accountStatus.statuses[creator.tiktokCreatorId] !== "Identity approved" && (accountStatus.statuses[creator.tiktokCreatorId] === "Not linked" || accountStatus.candidates[creator.tiktokCreatorId]) && (
+                        {!preview && !accountError && accountStatus && accountStatus.importId === stored?.importId && (accountStatus.statuses[creator.tiktokCreatorId] === "Not linked" || accountStatus.candidates[creator.tiktokCreatorId]) && (
                           <button type="button" disabled={approving || importing || loading} onClick={() => void approveIdentity(creator)} className="block mt-2 rounded border border-white/20 px-2 py-1 text-xs hover:bg-white/10 disabled:opacity-50">{accountStatus.candidates[creator.tiktokCreatorId] ? "Verify link" : "Set up identity"}</button>
+                        )}
+                        {!preview && !accountError && accountStatus && accountStatus.importId === stored?.importId && ["Identity approved", "Invitation pending"].includes(accountStatus.statuses[creator.tiktokCreatorId]) && (
+                          <div className="flex gap-2 mt-2">
+                            <button type="button" disabled={approving || importing || loading} onClick={() => void manageInvitation(creator)} className="rounded border border-white/20 px-2 py-1 text-xs disabled:opacity-50">{accountStatus.statuses[creator.tiktokCreatorId] === "Invitation pending" ? "Reissue" : "Generate invitation"}</button>
+                            {accountStatus.statuses[creator.tiktokCreatorId] === "Invitation pending" && <button type="button" disabled={approving || importing || loading} onClick={() => void manageInvitation(creator, true)} className="rounded border border-white/20 px-2 py-1 text-xs disabled:opacity-50">Revoke</button>}
+                          </div>
                         )}
                       </td>
 
