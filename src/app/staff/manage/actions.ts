@@ -5,6 +5,7 @@ import { getStaffSession } from "@/lib/staff/auth";
 import { getStaffDatabase } from "@/lib/staff/db";
 import { setStaffAccessStatus, validStaffId } from "@/lib/staff/accounts";
 import { revalidatePath } from "next/cache";
+import { createStaffRecovery, revokeStaffRecovery } from "@/lib/staff/recovery";
 
 
 import {
@@ -321,4 +322,46 @@ export async function setStaffAccessStatusAction(
 
   revalidatePath("/staff/manage");
   return { success: true as const };
+}
+
+
+export async function createStaffRecoveryAction(staffId: string) {
+  try {
+    const owner = await requireOwner();
+    if (!validStaffId(staffId) || staffId === owner.id) {
+      return { success: false as const, error: "Invalid staff recovery target." };
+    }
+
+    const url = new URL("/staff/reset-password", getStaffOrigin());
+    const recovery = await createStaffRecovery(staffId);
+    url.searchParams.set("staffId", recovery.staffId);
+    url.searchParams.set("token", recovery.token);
+
+    return {
+      success: true as const,
+      recoveryUrl: url.toString(),
+      expiresAt: recovery.expiresAt,
+    };
+  } catch {
+    return {
+      success: false as const,
+      error: "Unable to issue recovery link. Verify the account is active and try again later.",
+    };
+  }
+}
+
+export async function revokeStaffRecoveryAction(staffId: string) {
+  try {
+    const owner = await requireOwner();
+    if (!validStaffId(staffId) || staffId === owner.id) {
+      return { success: false as const, error: "Invalid staff recovery target." };
+    }
+    const revoked = await revokeStaffRecovery(staffId);
+    return { success: true as const, revoked };
+  } catch {
+    return {
+      success: false as const,
+      error: "Unable to revoke staff recovery link.",
+    };
+  }
 }
