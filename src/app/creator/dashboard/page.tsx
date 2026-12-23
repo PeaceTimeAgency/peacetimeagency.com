@@ -1,6 +1,9 @@
 
 import { redirect } from "next/navigation";
-import { getCreatorSession } from "@/lib/creator-auth";
+import {
+  getCreatorSession,
+  logoutCreator,
+} from "@/lib/creator-auth";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -12,6 +15,13 @@ export default async function CreatorDashboard() {
     redirect("/creator/login");
   }
 
+  async function handleLogout() {
+    "use server";
+
+    await logoutCreator();
+    redirect("/creator/login");
+  }
+
   const stats = [
     { label: "Monthly Diamonds", value: "—" },
     { label: "Qualifying Live Hours", value: "—" },
@@ -20,7 +30,7 @@ export default async function CreatorDashboard() {
   ];
 
   return (
-    <main className="min-h-screen bg-[#0b0c10] text-white px-6 py-24">
+    <main className="min-h-screen bg-[#0b0c10] text-white px-6 pt-36 pb-24">
       <div className="max-w-7xl mx-auto space-y-8">
 
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -38,11 +48,22 @@ export default async function CreatorDashboard() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2 rounded-full border border-green-500/20 bg-green-500/10 px-4 py-2">
-            <span className="h-2 w-2 rounded-full bg-green-400" />
-            <span className="text-xs font-bold text-green-400">
-              Authenticated
-            </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2 rounded-full border border-green-500/20 bg-green-500/10 px-4 py-2">
+              <span className="h-2 w-2 rounded-full bg-green-400" />
+              <span className="text-xs font-bold text-green-400">
+                Authenticated
+              </span>
+            </div>
+
+            <form action={handleLogout}>
+              <button
+                type="submit"
+                className="rounded-xl border border-[#ff365e]/30 bg-[#ff365e]/10 px-4 py-2 text-xs font-bold text-[#ff365e] transition hover:bg-[#ff365e] hover:text-white"
+              >
+                Sign Out
+              </button>
+            </form>
           </div>
         </div>
 
