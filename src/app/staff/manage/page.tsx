@@ -6,7 +6,7 @@ import { getStaffSession } from "@/lib/staff/auth";
 import { getStaffDirectory } from "@/lib/staff/directory";
 
 import InviteStaff from "./InviteStaff";
-import RevokeInvitation from "./RevokeInvitation";
+
 import PendingInvitations from "./PendingInvitations";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -136,7 +136,7 @@ export default async function StaffManagementPage() {
 
        <InviteStaff />
        <PendingInvitations />
-       <RevokeInvitation />
+  
 
         <section className="overflow-hidden rounded-2xl border border-white/10 bg-[#11141d]">
 
