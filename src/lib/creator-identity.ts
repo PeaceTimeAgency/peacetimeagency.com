@@ -92,3 +92,110 @@ export async function previewCreatorIdentityMatches() {
       !roster.creators.some((creator) => normalizeHandle(creator.username) === profile.handle)),
   };
 }
+
+
+export interface ApprovedCreatorIdentity {
+  tiktokCreatorId: string;
+  internalId: string;
+  approvedAt: string;
+  rosterImportId: string;
+}
+
+function identityPrefix() {
+  const namespace = process.env.PTA_ANALYTICS_NAMESPACE;
+  if ((namespace !== "development" && namespace !== "production") ||
+      !process.env.UPSTASH_REDIS_REST_URL || !process.env.UPSTASH_REDIS_REST_TOKEN) {
+    throw new Error("Creator identity database unavailable.");
+  }
+  return `pta:creator-identity:v1:${namespace}`;
+}
+
+// Call only from an authenticated owner action after explicit identity review.
+export async function approveCreatorIdentity(input: {
+  tiktokCreatorId: string;
+  rosterImportId: string;
+  internalId: string | null;
+}): Promise<ApprovedCreatorIdentity> {
+  const prefix = identityPrefix();
+  if (typeof input.tiktokCreatorId !== "string" || !/^[0-9]{1,30}$/.test(input.tiktokCreatorId) ||
+      typeof input.rosterImportId !== "string" || input.rosterImportId.length > 100 ||
+      (input.internalId !== null && (typeof input.internalId !== "string" ||
+        !input.internalId.trim() || input.internalId.length > 200))) {
+    throw new Error("Invalid identity request.");
+  }
+  const preview = await previewCreatorIdentityMatches();
+  if (preview.rosterImportId !== input.rosterImportId) throw new Error("Roster changed. Refresh and review again.");
+  const match = preview.matches.find(item => item.tiktokCreatorId === input.tiktokCreatorId);
+  if (!match || match.status === "ambiguous") throw new Error("Identity requires manual investigation.");
+  const isNew = input.internalId === null;
+  if (isNew ? match.status !== "unmatched" :
+      match.status !== "candidate" || match.candidateInternalIds[0] !== input.internalId) {
+    throw new Error("Identity selection no longer matches the reviewed record.");
+  }
+  const internalId = input.internalId ?? `tiktok:${input.tiktokCreatorId}`;
+  const namespace = process.env.PTA_ANALYTICS_NAMESPACE;
+  const encoded = encodeURIComponent(internalId);
+  const identity: ApprovedCreatorIdentity = {
+    tiktokCreatorId: input.tiktokCreatorId,
+    internalId,
+    approvedAt: new Date().toISOString(),
+    rosterImportId: input.rosterImportId,
+  };
+  const result = await redis.eval<string[], number>(`
+    local snapshot = redis.call('GET', KEYS[1])
+    if not snapshot or cjson.decode(snapshot).importId ~= ARGV[1] then return -1 end
+    if redis.call('EXISTS', KEYS[2]) == 1 or redis.call('EXISTS', KEYS[3]) == 1 then return -2 end
+    if ARGV[4] == 'new' then
+      if redis.call('EXISTS', KEYS[4], KEYS[5], KEYS[6], KEYS[7]) > 0 then return -2 end
+      local registry = redis.call('GET', KEYS[8])
+      if registry then
+        for _, id in ipairs(cjson.decode(registry)) do
+          if id == ARGV[3] then return -2 end
+        end
+      end
+      local legacy = redis.call('GET', KEYS[9])
+      if legacy then
+        for _, profile in ipairs(cjson.decode(legacy)) do
+          if profile.id == ARGV[3] then return -2 end
+        end
+      end
+    else
+      local registry = redis.call('GET', KEYS[8])
+      local found = false
+      local function matches(profile)
+        return profile and profile.id == ARGV[3] and type(profile.handle) == 'string' and
+          string.lower(string.gsub(string.match(profile.handle, '^%s*(.-)%s*$'), '^@', '')) == ARGV[5]
+      end
+      if registry then
+        for _, id in ipairs(cjson.decode(registry)) do
+          if id == ARGV[3] then
+            local raw = redis.call('GET', KEYS[6])
+            found = raw and matches(cjson.decode(raw))
+          end
+        end
+      else
+        local legacy = redis.call('GET', KEYS[9])
+        if legacy then
+          for _, profile in ipairs(cjson.decode(legacy)) do
+            if matches(profile) then found = true end
+          end
+        end
+      end
+      if not found then return -1 end
+    end
+    redis.call('SET', KEYS[2], ARGV[2])
+    redis.call('SET', KEYS[3], ARGV[2])
+    return 1
+  `, [
+    `pta:roster:v1:${namespace}:snapshot`,
+    `${prefix}:tiktok:${input.tiktokCreatorId}`,
+    `${prefix}:internal:${encoded}`,
+    `pta:creator-auth:v1:${namespace}:account:${encoded}`,
+    `pta:creator-auth:v1:${namespace}:invitation:${encoded}`,
+    `pta:creator:${internalId}`,
+    `pta:analytics:v1:${namespace}:creator:${encoded}:sessions`,
+    "pta:creators_registry", "pta:creators_list",
+  ], [input.rosterImportId, JSON.stringify(identity), internalId, isNew ? "new" : "existing", match.username]);
+  if (result !== 1) throw new Error(result === -1 ? "Roster changed. Refresh and review again." : "Identity already exists or conflicts with existing data.");
+  return identity;
+}
