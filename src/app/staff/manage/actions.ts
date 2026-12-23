@@ -3,7 +3,12 @@
 
 import { getStaffSession } from "@/lib/staff/auth";
 import { getStaffDatabase } from "@/lib/staff/db";
-import { createStaffInvitation } from "@/lib/staff/invitations";
+
+import {
+  createStaffInvitation,
+  revokeStaffInvitation,
+} from "@/lib/staff/invitations";
+
 import { getAgencyRoster } from "@/lib/roster/db";
 
 async function requireOwner() {
@@ -218,6 +223,40 @@ export async function inviteStaffAction(
       success: false as const,
       error:
         "Unable to create invitation. Verify the username is valid and not already registered or pending.",
+    };
+  }
+}
+
+export async function revokeStaffInvitationAction(
+  username: string
+) {
+  try {
+    const owner = await requireOwner();
+
+    if (
+      typeof username !== "string" ||
+      !username.trim() ||
+      username.length > 32
+    ) {
+      return {
+        success: false as const,
+        error: "Invalid staff username.",
+      };
+    }
+
+    const revoked = await revokeStaffInvitation(
+      username,
+      owner.id
+    );
+
+    return {
+      success: true as const,
+      revoked,
+    };
+  } catch {
+    return {
+      success: false as const,
+      error: "Unable to revoke staff invitation.",
     };
   }
 }
