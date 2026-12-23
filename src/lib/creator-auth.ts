@@ -16,13 +16,14 @@ interface CreatorAccount {
   creatorId: string;
   passwordHash: string;
   createdAt: number;
+  sessionVersion?: number;
 }
 
 interface CreatorSession {
   creatorId: string;
   expiresAt: number;
+  sessionVersion?: number;
 }
-
 function getDatabase() {
   const url = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -186,11 +187,12 @@ export async function activateCreatorAccount(
     throw new Error("Invalid or expired invitation.");
   }
 
-  const account: CreatorAccount = {
-    creatorId,
-    passwordHash: await hashPassword(password),
-    createdAt: Date.now(),
-  };
+const account: CreatorAccount = {
+  creatorId,
+  passwordHash: await hashPassword(password),
+  createdAt: Date.now(),
+  sessionVersion: 0,
+};
 
   const result = await redis.eval<
     (string | number)[],
@@ -245,16 +247,18 @@ export async function activateCreatorAccount(
 }
 
 async function createCreatorSession(
-  creatorId: string
+  creatorId: string,
+  sessionVersion: number
 ) {
   const { redis, prefix, cookieName } = getDatabase();
 
   const token = randomBytes(32).toString("hex");
 
   const session: CreatorSession = {
-    creatorId,
-    expiresAt: Date.now() + SESSION_TTL * 1000,
-  };
+  creatorId,
+  expiresAt: Date.now() + SESSION_TTL * 1000,
+  sessionVersion,
+};
 
   const cookieStore = await cookies();
   const previousToken = cookieStore.get(cookieName)?.value;
@@ -337,7 +341,10 @@ export async function loginCreator(
   }
 
   await redis.del(attemptsKey);
-  await createCreatorSession(creatorId);
+await createCreatorSession(
+  creatorId,
+  account.sessionVersion ?? 0
+);
 
   return { success: true };
 }
@@ -370,14 +377,15 @@ export async function getCreatorSession(): Promise<
     `${prefix}:account:${encodeURIComponent(session.creatorId)}`
   );
 
-  if (
-    !account ||
-    account.creatorId !== session.creatorId ||
-    !(await isCreatorEligible(session.creatorId))
-  ) {
-    return null;
-  }
-
+ if (
+  !account ||
+  account.creatorId !== session.creatorId ||
+  (account.sessionVersion ?? 0) !==
+    (session.sessionVersion ?? 0) ||
+  !(await isCreatorEligible(session.creatorId))
+) {
+  return null;
+}
   return session;
 }
 
