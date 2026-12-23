@@ -159,6 +159,12 @@ export async function createStaffInvitation(
       "EX", ARGV[2]
     )
 
+    if ARGV[3] ~= "owner" then
+      local invite = cjson.decode(ARGV[1])
+      redis.call("ZREMRANGEBYSCORE", KEYS[6], "-inf", invite.expiresAt - tonumber(ARGV[2]) * 1000)
+      redis.call("ZADD", KEYS[6], invite.expiresAt, invite.username)
+    end
+
     return 1
     `,
     [
@@ -167,6 +173,7 @@ export async function createStaffInvitation(
       `${prefix}:owner`,
       `${prefix}:owner-bootstrap`,
       `${prefix}:account:${input.issuedBy}`,
+      `${prefix}:pending-invitations`,
     ],
     [
       JSON.stringify(invitation),
@@ -406,6 +413,7 @@ export async function activateStaffAccount(
     end
 
     redis.call("DEL", KEYS[1])
+    redis.call("ZREM", KEYS[8], invite.username)
 
     return 1
     `,
@@ -417,6 +425,7 @@ export async function activateStaffAccount(
       `${prefix}:owner-bootstrap`,
       `${prefix}:registry`,
       `${prefix}:account:${invitation.issuedBy}`,
+      `${prefix}:pending-invitations`,
     ],
     [
       hashToken(token),
@@ -437,3 +446,55 @@ export async function activateStaffAccount(
   return { success: true };
 }
 
+
+// Call only from an authenticated owner server action.
+export async function revokeStaffInvitation(
+  usernameInput: string,
+  ownerId: string
+): Promise<boolean> {
+  const username = normalizeStaffUsername(usernameInput);
+  if (!validStaffUsername(username)) {
+    throw new Error("Invalid staff username.");
+  }
+
+  const { redis, prefix } = getStaffDatabase();
+  const result = await redis.eval<string[], number>(
+    `
+    if redis.call("GET", KEYS[1]) ~= ARGV[1] then
+      return -1
+    end
+    local rawOwner = redis.call("GET", KEYS[2])
+    if not rawOwner then return -1 end
+    local owner = cjson.decode(rawOwner)
+    if owner.id ~= ARGV[1] or owner.role ~= "owner"
+      or owner.accessStatus ~= "active" then
+      return -1
+    end
+    local raw = redis.call("GET", KEYS[3])
+    if not raw then
+      redis.call("ZREM", KEYS[4], ARGV[2])
+      return 0
+    end
+    local invite = cjson.decode(raw)
+    if invite.username ~= ARGV[2]
+      or invite.issuedBy ~= ARGV[1]
+      or (invite.role ~= "manager" and invite.role ~= "general_manager") then
+      return -1
+    end
+    redis.call("DEL", KEYS[3])
+    redis.call("ZREM", KEYS[4], ARGV[2])
+    return 1
+    `,
+    [
+      `${prefix}:owner`,
+      `${prefix}:account:${ownerId}`,
+      `${prefix}:invitation:${username}`,
+      `${prefix}:pending-invitations`,
+    ],
+    [ownerId, username]
+  );
+  if (result !== 0 && result !== 1) {
+    throw new Error("Unable to revoke staff invitation.");
+  }
+  return result === 1;
+}
