@@ -498,3 +498,128 @@ export async function revokeStaffInvitation(
   }
   return result === 1;
 }
+
+export interface PendingStaffInvitation {
+  staffId: string;
+  username: string;
+  displayName: string;
+  role: "general_manager" | "manager";
+  managementGroups: string[];
+  createdAt: string;
+  expiresAt: number;
+}
+
+export async function getPendingStaffInvitations(
+  ownerId: string
+): Promise<PendingStaffInvitation[]> {
+  const { redis, prefix } = getStaffDatabase();
+
+  const result = await redis.eval<string[], string>(
+    `
+    if redis.call("GET", KEYS[1]) ~= ARGV[1] then
+      return "UNAUTHORIZED"
+    end
+
+    local rawOwner = redis.call("GET", KEYS[2])
+
+    if not rawOwner then
+      return "UNAUTHORIZED"
+    end
+
+    local owner = cjson.decode(rawOwner)
+
+    if owner.id ~= ARGV[1]
+      or owner.role ~= "owner"
+      or owner.accessStatus ~= "active" then
+      return "UNAUTHORIZED"
+    end
+
+    local now = tonumber(ARGV[2])
+
+    local usernames = redis.call(
+      "ZRANGEBYSCORE",
+      KEYS[3],
+      "(" .. ARGV[2],
+      "+inf",
+      "LIMIT", 0, 101
+    )
+
+    if #usernames > 100 then
+      return "LIMIT_EXCEEDED"
+    end
+
+    local pending = {}
+
+    for _, username in ipairs(usernames) do
+      local raw = redis.call(
+        "GET", ARGV[3] .. username
+      )
+
+      if raw then
+        local invite = cjson.decode(raw)
+
+        if invite.username == username
+          and invite.issuedBy == ARGV[1]
+          and invite.expiresAt > now
+          and (
+            invite.role == "manager"
+            or invite.role == "general_manager"
+          ) then
+
+          table.insert(pending, {
+            staffId = invite.staffId,
+            username = invite.username,
+            displayName = invite.displayName,
+            role = invite.role,
+            managementGroups = invite.managementGroups,
+            createdAt = invite.createdAt,
+            expiresAt = invite.expiresAt
+          })
+        end
+      end
+    end
+
+    if #pending == 0 then
+      return "[]"
+    end
+
+    local encoded = cjson.encode(pending)
+
+    return string.gsub(
+      encoded,
+      '"managementGroups":{}',
+      '"managementGroups":[]'
+    )
+    `,
+    [
+      `${prefix}:owner`,
+      `${prefix}:account:${ownerId}`,
+      `${prefix}:pending-invitations`,
+    ],
+    [
+      ownerId,
+      String(Date.now()),
+      `${prefix}:invitation:`,
+    ]
+  );
+
+  if (
+    typeof result !== "string" ||
+    result === "UNAUTHORIZED" ||
+    result === "LIMIT_EXCEEDED"
+  ) {
+    throw new Error(
+      "Unable to retrieve pending staff invitations."
+    );
+  }
+
+  const pending = JSON.parse(result);
+
+  if (!Array.isArray(pending)) {
+    throw new Error(
+      "Invalid pending invitation data."
+    );
+  }
+
+  return pending as PendingStaffInvitation[];
+}
