@@ -1,7 +1,10 @@
 "use server";
 
 import { redis } from "@/lib/redis";
-import { createCreatorPasswordReset } from "@/lib/creator-auth";
+import {
+  createCreatorPasswordReset,
+  setCreatorAccessStatus,
+} from "@/lib/creator-auth";
 import { approveCreatorIdentity, previewCreatorIdentityMatches, getApprovedIdentityByInternalId } from "@/lib/creator-identity";
 import { getAgencyRoster } from "@/lib/roster/db";
 import { checkSession } from "./actions";
@@ -119,10 +122,41 @@ export async function getRosterAccountStatusAction() {
         if (!verified || verified.tiktokCreatorId !== match.tiktokCreatorId) throw new Error("Identity conflict.");
         const encoded = encodeURIComponent(verified.internalId);
         const [account, invitation] = await Promise.all([
-          redis.get<{creatorId: string}>(`${prefix}:account:${encoded}`),
+          redis.get<{
+  creatorId: string;
+  accessStatus?: "active" | "suspended" | "removed";
+}>(`${prefix}:account:${encoded}`),
           redis.get<{creatorId: string; expiresAt: number}>(`${prefix}:invitation:${encoded}`),
         ]);
-        return { ...base, candidateInternalId: null, status: account?.creatorId === verified.internalId ? "Activated" : invitation?.creatorId === verified.internalId && invitation.expiresAt > Date.now() ? "Invitation pending" : "Identity approved" };
+        
+        let status = "Identity approved";
+
+        if (account?.creatorId === verified.internalId) {
+          if (account.accessStatus === "suspended") {
+            status = "Suspended";
+          } else if (account.accessStatus === "removed") {
+            status = "Access removed";
+          } else if (
+            account.accessStatus === undefined ||
+            account.accessStatus === "active"
+          ) {
+            status = "Activated";
+          } else {
+            status = "Review required";
+          }
+        } else if (
+          invitation?.creatorId === verified.internalId &&
+          invitation.expiresAt > Date.now()
+        ) {
+          status = "Invitation pending";
+        }
+
+        return {
+          ...base,
+          candidateInternalId: null,
+          status,
+        };
+account?.creatorId === verified.internalId ? "Activated" : invitation?.creatorId === verified.internalId && invitation.expiresAt > Date.now() ? "Invitation pending" : "Identity approved" };
       }
       if (match.status !== "candidate" || match.candidateInternalIds.length !== 1) {
         return { ...base, status: match.status === "ambiguous" ? "Review required" : "Not linked" };
@@ -323,6 +357,40 @@ export async function revokeRosterPasswordResetAction(
     return {
       success: false as const,
       error: "Unable to revoke recovery link.",
+    };
+  }
+}
+
+export async function setRosterCreatorAccessAction(
+  tiktokCreatorId: string,
+  rosterImportId: string,
+  status: "active" | "suspended" | "removed"
+) {
+  try {
+    const creatorId = await resolveRosterInvitationTarget(
+      tiktokCreatorId,
+      rosterImportId
+    );
+
+    if (
+      status !== "active" &&
+      status !== "suspended" &&
+      status !== "removed"
+    ) {
+      throw new Error("Invalid access status.");
+    }
+
+    await setCreatorAccessStatus(creatorId, status);
+
+    return {
+      success: true as const,
+      status,
+    };
+  } catch {
+    return {
+      success: false as const,
+      error:
+        "Unable to change creator access. Refresh the roster and verify the account.",
     };
   }
 }
