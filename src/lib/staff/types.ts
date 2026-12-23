@@ -27,3 +27,28 @@ export interface StaffSession {
   sessionVersion: number;
   expiresAt: number;
 }
+
+
+export interface StaffInvitation {
+  staffId: string;
+  username: string;
+  displayName: string;
+  role: StaffRole;
+  managementGroups: string[];
+  tokenHash: string;
+  createdAt: string;
+  expiresAt: number;
+  issuedBy: string;
+}
+
+export interface StaffAccountSummary {
+  id: string;
+  username: string;
+  displayName: string;
+  role: StaffRole;
+  managementGroups: string[];
+  accessStatus: StaffAccessStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
