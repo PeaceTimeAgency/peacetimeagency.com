@@ -11,7 +11,12 @@ import { cookies } from "next/headers";
 const SESSION_TTL = 7 * 24 * 60 * 60;
 const LOGIN_WINDOW = 15 * 60;
 const MAX_LOGIN_ATTEMPTS = 5;
-
+const PASSWORD_RESET_TTL = 30 * 60;
+interface CreatorPasswordReset {
+  creatorId: string;
+  tokenHash: string;
+  expiresAt: number;
+}
 interface CreatorAccount {
   creatorId: string;
   passwordHash: string;
@@ -437,4 +442,186 @@ export async function loginCreatorByHandle(
   const creatorId = await resolveCreatorLoginHandle(normalized);
   if (!creatorId) return { success: false };
   return loginCreator(creatorId, password);
+}
+
+export async function createCreatorPasswordReset(
+  creatorId: string
+) {
+  if (
+    !validCreatorId(creatorId) ||
+    !(await isCreatorEligible(creatorId))
+  ) {
+    throw new Error("Invalid creator account.");
+  }
+
+  const { redis, prefix } = getDatabase();
+  const encodedId = encodeURIComponent(creatorId);
+  const accountKey = `${prefix}:account:${encodedId}`;
+  const resetKey = `${prefix}:password-reset:${encodedId}`;
+
+  const token = randomBytes(32).toString("hex");
+
+  const reset: CreatorPasswordReset = {
+    creatorId,
+    tokenHash: hashToken(token),
+    expiresAt: Date.now() + PASSWORD_RESET_TTL * 1000,
+  };
+
+  const result = await redis.eval<
+    (string | number)[],
+    number
+  >(
+    `
+    local raw = redis.call("GET", KEYS[1])
+    if not raw then return 0 end
+
+    local account = cjson.decode(raw)
+    if account.creatorId ~= ARGV[1] then return 0 end
+
+    redis.call("SET", KEYS[2], ARGV[2], "EX", ARGV[3])
+    return 1
+    `,
+    [accountKey, resetKey],
+    [
+      creatorId,
+      JSON.stringify(reset),
+      PASSWORD_RESET_TTL,
+    ]
+  );
+
+  if (result !== 1) {
+    throw new Error("Creator account unavailable.");
+  }
+
+  return {
+    token,
+    expiresAt: reset.expiresAt,
+  };
+}
+
+export async function validateCreatorPasswordReset(
+  creatorId: string,
+  token: string
+): Promise<boolean> {
+  if (
+    !validCreatorId(creatorId) ||
+    !validToken(token)
+  ) {
+    return false;
+  }
+
+  const { redis, prefix } = getDatabase();
+  const encodedId = encodeURIComponent(creatorId);
+
+  const reset = await redis.get<CreatorPasswordReset>(
+    `${prefix}:password-reset:${encodedId}`
+  );
+
+  if (
+    !reset ||
+    reset.creatorId !== creatorId ||
+    reset.tokenHash !== hashToken(token) ||
+    reset.expiresAt <= Date.now()
+  ) {
+    return false;
+  }
+
+  const account = await redis.get<CreatorAccount>(
+    `${prefix}:account:${encodedId}`
+  );
+
+  return (
+    !!account &&
+    account.creatorId === creatorId &&
+    (await isCreatorEligible(creatorId))
+  );
+}
+
+export async function resetCreatorPassword(
+  creatorId: string,
+  token: string,
+  password: string
+) {
+  if (!validPassword(password)) {
+    throw new Error(
+      "Password must contain 12 to 128 characters."
+    );
+  }
+
+  if (
+    !(await validateCreatorPasswordReset(
+      creatorId,
+      token
+    ))
+  ) {
+    throw new Error("Invalid or expired recovery link.");
+  }
+
+  const { redis, prefix } = getDatabase();
+  const encodedId = encodeURIComponent(creatorId);
+  const accountKey = `${prefix}:account:${encodedId}`;
+  const resetKey = `${prefix}:password-reset:${encodedId}`;
+  const attemptsKey = `${prefix}:attempts:${encodedId}`;
+
+  const passwordHash = await hashPassword(password);
+
+  if (!(await isCreatorEligible(creatorId))) {
+    throw new Error("Creator account unavailable.");
+  }
+
+  const result = await redis.eval<
+    (string | number)[],
+    number
+  >(
+    `
+    local resetRaw = redis.call("GET", KEYS[2])
+    local accountRaw = redis.call("GET", KEYS[1])
+
+    if not resetRaw or not accountRaw then
+      return 0
+    end
+
+    local reset = cjson.decode(resetRaw)
+    local account = cjson.decode(accountRaw)
+
+    if reset.creatorId ~= ARGV[1] or
+       account.creatorId ~= ARGV[1] or
+       reset.tokenHash ~= ARGV[2] or
+       reset.expiresAt <= tonumber(ARGV[3]) then
+      return 0
+    end
+
+    local version = account.sessionVersion or 0
+
+    if type(version) ~= "number" or
+       version < 0 or
+       version % 1 ~= 0 or
+       version >= 9007199254740991 then
+      return 0
+    end
+
+    account.passwordHash = ARGV[4]
+    account.sessionVersion = version + 1
+
+    redis.call("SET", KEYS[1], cjson.encode(account))
+    redis.call("DEL", KEYS[2], KEYS[3])
+
+    return 1
+    `,
+    [accountKey, resetKey, attemptsKey],
+    [
+      creatorId,
+      hashToken(token),
+      Date.now(),
+      passwordHash,
+    ]
+  );
+
+  if (result !== 1) {
+    throw new Error(
+      "Recovery link expired, replaced, or already used."
+    );
+  }
+
+  return { success: true };
 }
