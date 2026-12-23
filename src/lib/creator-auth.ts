@@ -1,3 +1,4 @@
+import { isCreatorEligible, resolveCreatorLoginHandle } from "@/lib/creator-identity";
 import { Redis } from "@upstash/redis";
 import {
   randomBytes,
@@ -141,36 +142,6 @@ async function verifyPassword(
   return timingSafeEqual(derived, expected);
 }
 
-async function creatorExists(
-  redis: Redis,
-  creatorId: string
-): Promise<boolean> {
-  const registry = await redis.get<string[]>(
-    "pta:creators_registry"
-  );
-
-  if (Array.isArray(registry) && registry.length > 0) {
-    if (!registry.includes(creatorId)) {
-      return false;
-    }
-
-    const creator = await redis.get<{ id: string }>(
-      `pta:creator:${creatorId}`
-    );
-
-    return creator?.id === creatorId;
-  }
-
-  const legacy = await redis.get<{ id: string }[]>(
-    "pta:creators_list"
-  );
-
-  return (
-    Array.isArray(legacy) &&
-    legacy.some((creator) => creator.id === creatorId)
-  );
-}
-
 export async function activateCreatorAccount(
   creatorId: string,
   token: string,
@@ -191,7 +162,7 @@ export async function activateCreatorAccount(
 
   const { redis, prefix } = getDatabase();
 
-  if (!(await creatorExists(redis, creatorId))) {
+  if (!(await isCreatorEligible(creatorId))) {
     throw new Error("Invalid invitation.");
   }
 
@@ -361,7 +332,7 @@ export async function loginCreator(
     return { success: false };
   }
 
-  if (!(await creatorExists(redis, creatorId))) {
+  if (!(await isCreatorEligible(creatorId))) {
     return { success: false };
   }
 
@@ -402,7 +373,7 @@ export async function getCreatorSession(): Promise<
   if (
     !account ||
     account.creatorId !== session.creatorId ||
-    !(await creatorExists(redis, session.creatorId))
+    !(await isCreatorEligible(session.creatorId))
   ) {
     return null;
   }
@@ -455,52 +426,7 @@ export async function loginCreatorByHandle(
     return { success: false };
   }
 
-  const { redis } = getDatabase();
-
-  const registry = await redis.get<string[]>(
-    "pta:creators_registry"
-  );
-
-  type LoginCreatorRecord = {
-    id: string;
-    handle: string;
-  };
-
-  let records: LoginCreatorRecord[] = [];
-
-  if (Array.isArray(registry) && registry.length > 0) {
-    const results = await Promise.all(
-      registry.map((id) =>
-        redis.get<LoginCreatorRecord>(
-          `pta:creator:${id}`
-        )
-      )
-    );
-
-    records = results.filter(
-      (record): record is LoginCreatorRecord =>
-        record !== null
-    );
-  } else {
-    const legacy = await redis.get<LoginCreatorRecord[]>(
-      "pta:creators_list"
-    );
-
-    if (Array.isArray(legacy)) {
-      records = legacy;
-    }
-  }
-
-  const matches = records.filter(
-    (creator) =>
-      validCreatorId(creator.id) &&
-      typeof creator.handle === "string" &&
-      normalizeCreatorHandle(creator.handle) === normalized
-  );
-
-  if (matches.length !== 1) {
-    return { success: false };
-  }
-
-  return loginCreator(matches[0].id, password);
+  const creatorId = await resolveCreatorLoginHandle(normalized);
+  if (!creatorId) return { success: false };
+  return loginCreator(creatorId, password);
 }
