@@ -4,10 +4,13 @@
 import { getStaffSession } from "@/lib/staff/auth";
 import { getStaffDatabase } from "@/lib/staff/db";
 
+
 import {
   createStaffInvitation,
   revokeStaffInvitation,
+  getPendingStaffInvitations,
 } from "@/lib/staff/invitations";
+
 
 import { getAgencyRoster } from "@/lib/roster/db";
 
@@ -257,6 +260,25 @@ export async function revokeStaffInvitationAction(
     return {
       success: false as const,
       error: "Unable to revoke staff invitation.",
+    };
+  }
+}
+
+export async function getPendingStaffInvitationsAction() {
+  try {
+    const owner = await requireOwner();
+
+    const invitations =
+      await getPendingStaffInvitations(owner.id);
+
+    return {
+      success: true as const,
+      invitations,
+    };
+  } catch {
+    return {
+      success: false as const,
+      error: "Unable to retrieve pending staff invitations.",
     };
   }
 }
