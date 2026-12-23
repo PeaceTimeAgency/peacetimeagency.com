@@ -4,9 +4,29 @@ import {
   getCreatorSession,
   logoutCreator,
 } from "@/lib/creator-auth";
+import { getLiveSessions } from "@/lib/analytics/db";
+import {
+  summarizeMonthlyAnalytics,
+  getCurrentAnalyticsMonth,
+  type MonthlyAnalyticsSummary,
+} from "@/lib/analytics/summary";
+import {
+  DEFAULT_ANALYTICS_TIMEZONE,
+} from "@/lib/analytics/types";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+
+function formatNumber(value: number): string {
+  return value.toLocaleString("en-US");
+}
+
+function formatDuration(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const remaining = Math.floor(seconds % 60);
+
+  return `${minutes}m ${remaining}s`;
+}
 
 export default async function CreatorDashboard() {
   const session = await getCreatorSession();
@@ -22,12 +42,140 @@ export default async function CreatorDashboard() {
     redirect("/creator/login");
   }
 
+  const month = getCurrentAnalyticsMonth();
+
+  const monthLabel = new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${month}-01T00:00:00Z`));
+
+  let summary: MonthlyAnalyticsSummary | null = null;
+  let analyticsUnavailable = false;
+  let lastUpdated: string | null = null;
+
+  try {
+    const sessions = await getLiveSessions(
+      session.creatorId
+    );
+
+    if (
+      sessions.some(
+        (record) =>
+          record.creatorId !== session.creatorId
+      )
+    ) {
+      throw new Error("Analytics identity mismatch.");
+    }
+
+    summary = summarizeMonthlyAnalytics(
+      sessions,
+      month,
+      DEFAULT_ANALYTICS_TIMEZONE
+    );
+
+    const importTimes = sessions
+      .map((record) => Date.parse(record.importedAt))
+      .filter((value) => Number.isFinite(value));
+
+    if (importTimes.length > 0) {
+      lastUpdated = new Intl.DateTimeFormat("en-US", {
+        dateStyle: "medium",
+        timeStyle: "short",
+        timeZone: DEFAULT_ANALYTICS_TIMEZONE,
+      }).format(new Date(Math.max(...importTimes)));
+    }
+  } catch {
+    analyticsUnavailable = true;
+    summary = null;
+  }
+
+  const hasData =
+    summary !== null && summary.sessionCount > 0;
+
+  const dataNote = analyticsUnavailable
+    ? "Data temporarily unavailable"
+    : hasData
+      ? "Based on imported sessions"
+      : "No sessions imported for this month";
+
   const stats = [
-    { label: "Monthly Diamonds", value: "—" },
-    { label: "Qualifying Live Hours", value: "—" },
-    { label: "Qualifying Live Days", value: "—" },
-    { label: "Creator Tier", value: "—" },
+    {
+      label: "Monthly Diamonds",
+      value: summary && hasData
+        ? formatNumber(summary.diamonds)
+        : "—",
+      note: dataNote,
+    },
+    {
+      label: "Total Live Hours",
+      value: summary && hasData
+        ? formatNumber(summary.totalLiveHours)
+        : "—",
+      note: "Total imported streaming hours",
+    },
+    {
+      label: "Active Live Days",
+      value: summary && hasData
+        ? formatNumber(summary.activeDays)
+        : "—",
+      note: "Days with imported Live sessions",
+    },
+    {
+      label: "Estimated Creator Tier",
+      value: summary && hasData
+        ? summary.creatorTier
+        : "—",
+      note: "Based on imported monthly diamonds",
+    },
   ];
+
+  const performance = summary && hasData
+    ? [
+        {
+          label: "Impressions",
+          value: formatNumber(summary.impressions),
+        },
+        {
+          label: "Total Viewers",
+          value: formatNumber(summary.viewers),
+        },
+        {
+          label: "New Followers",
+          value: formatNumber(summary.newFollowers),
+        },
+        {
+          label: "Average Watch Time",
+          value: formatDuration(
+            summary.averageWatchSeconds
+          ),
+        },
+        {
+          label: "Peak Concurrent Viewers",
+          value: formatNumber(
+            summary.peakConcurrentViewers
+          ),
+        },
+        {
+          label: "Average Concurrent Viewers",
+          value: formatNumber(
+            summary.averageConcurrentViewers
+          ),
+        },
+        {
+          label: "Total Gifts",
+          value: formatNumber(summary.gifts),
+        },
+        {
+          label: "Gifters",
+          value: formatNumber(summary.gifters),
+        },
+        {
+          label: "Commenters",
+          value: formatNumber(summary.commenters),
+        },
+      ]
+    : [];
 
   return (
     <main className="min-h-screen bg-[#0b0c10] text-white px-6 pt-36 pb-24">
@@ -67,6 +215,46 @@ export default async function CreatorDashboard() {
           </div>
         </div>
 
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-[#141720] p-5">
+          <div>
+            <p className="text-xs uppercase tracking-wider text-gray-500">
+              Reporting Period
+            </p>
+
+            <h2 className="text-lg font-bold mt-1">
+              {monthLabel}
+            </h2>
+
+            <p className="text-xs text-gray-500 mt-1">
+              Central Time
+            </p>
+          </div>
+
+          <div className="text-left sm:text-right">
+            <p className="text-xs text-gray-400">
+              {summary
+                ? `${summary.sessionCount} imported Live sessions this month`
+                : "Session data unavailable"}
+            </p>
+
+            <p className="text-xs text-gray-500 mt-1">
+              {lastUpdated
+                ? `Last import: ${lastUpdated} CT`
+                : "No import timestamp available"}
+            </p>
+          </div>
+        </div>
+
+        {analyticsUnavailable && (
+          <div
+            role="alert"
+            className="rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-400"
+          >
+            Your analytics are temporarily unavailable.
+            Please try again later.
+          </div>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {stats.map((stat) => (
             <div
@@ -82,7 +270,7 @@ export default async function CreatorDashboard() {
               </p>
 
               <p className="text-xs text-gray-500 mt-3">
-                Data connection pending
+                {stat.note}
               </p>
             </div>
           ))}
@@ -94,14 +282,43 @@ export default async function CreatorDashboard() {
           </h2>
 
           <p className="text-sm text-gray-400 mt-2">
-            Your personal streaming analytics will appear here.
+            Your imported streaming analytics for {monthLabel}.
           </p>
 
-          <div className="mt-6 min-h-[240px] flex items-center justify-center rounded-xl border border-dashed border-white/10">
-            <p className="text-sm text-gray-500">
-              Analytics integration coming soon
-            </p>
-          </div>
+          {hasData ? (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-6">
+                {performance.map((stat) => (
+                  <div
+                    key={stat.label}
+                    className="rounded-xl border border-white/10 bg-[#0d0f14] p-5"
+                  >
+                    <p className="text-xs uppercase tracking-wider text-gray-400">
+                      {stat.label}
+                    </p>
+
+                    <p className="text-2xl font-black mt-3">
+                      {stat.value}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              <p className="text-xs text-gray-500 mt-5">
+                Viewer, gifter and commenter totals are
+                summed across imported sessions and may
+                include returning individuals.
+              </p>
+            </>
+          ) : (
+            <div className="mt-6 min-h-[180px] flex items-center justify-center rounded-xl border border-dashed border-white/10">
+              <p className="text-sm text-gray-500">
+                {analyticsUnavailable
+                  ? "Analytics temporarily unavailable"
+                  : "No Live sessions imported for this month"}
+              </p>
+            </div>
+          )}
         </div>
 
         <div className="rounded-2xl border border-[#ff365e]/20 bg-[#141720] p-8">
@@ -110,7 +327,8 @@ export default async function CreatorDashboard() {
           </h2>
 
           <p className="text-sm text-gray-400 mt-2">
-            Track your progress toward monthly agency bonus eligibility.
+            Official qualifying activity has not yet
+            been connected to your dashboard.
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
@@ -118,9 +336,15 @@ export default async function CreatorDashboard() {
               <p className="text-sm font-semibold">
                 Qualifying Live Days
               </p>
+
+              <p className="text-2xl font-bold mt-3">
+                — / 8
+              </p>
+
               <div className="h-2 rounded-full bg-white/10 mt-3" />
+
               <p className="text-xs text-gray-500 mt-2">
-                Monthly requirement: 8 days
+                Awaiting verified qualifying days
               </p>
             </div>
 
@@ -128,12 +352,27 @@ export default async function CreatorDashboard() {
               <p className="text-sm font-semibold">
                 Qualifying Live Hours
               </p>
+
+              <p className="text-2xl font-bold mt-3">
+                — / 20
+              </p>
+
               <div className="h-2 rounded-full bg-white/10 mt-3" />
+
               <p className="text-xs text-gray-500 mt-2">
-                Monthly requirement: 20 hours
+                Awaiting verified qualifying hours
               </p>
             </div>
           </div>
+        </div>
+
+        <div className="rounded-xl border border-white/10 bg-[#141720] p-5">
+          <p className="text-xs leading-relaxed text-gray-400">
+            Analytics are updated when Peace Time Agency
+            imports new TikTok Live records. Statistics
+            are not synchronized in real time and may
+            differ from official TikTok reporting.
+          </p>
         </div>
 
         <footer className="text-center text-xs uppercase tracking-widest text-gray-600 py-6">
