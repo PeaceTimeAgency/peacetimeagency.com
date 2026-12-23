@@ -1,5 +1,9 @@
 
 import {
+  hashStaffPassword,
+  validStaffPassword,
+} from "./password";
+import {
   randomBytes,
   randomUUID,
   createHash,
@@ -213,3 +217,223 @@ export async function createStaffInvitation(
     expiresAt: invitation.expiresAt,
   };
 }
+
+
+export async function validateStaffInvitation(
+  username: string,
+  token: string
+): Promise<boolean> {
+  if (
+    !validStaffUsername(username) ||
+    typeof token !== "string" ||
+    !/^[a-f0-9]{64}$/.test(token)
+  ) {
+    return false;
+  }
+
+  const { redis, prefix } = getStaffDatabase();
+
+  const invitation =
+    await redis.get<StaffInvitation>(
+      `${prefix}:invitation:${username}`
+    );
+
+  if (
+    !invitation ||
+    invitation.username !== username ||
+    invitation.tokenHash !== hashToken(token) ||
+    !Number.isSafeInteger(invitation.expiresAt) ||
+    invitation.expiresAt <= Date.now()
+  ) {
+    return false;
+  }
+
+  const existing = await redis.exists(
+    `${prefix}:username:${username}`
+  );
+
+  if (existing) {
+    return false;
+  }
+
+  if (invitation.role === "owner") {
+    const owner = await redis.exists(
+      `${prefix}:owner`
+    );
+
+    const reservation = await redis.get<string>(
+      `${prefix}:owner-bootstrap`
+    );
+
+    return (
+      !owner &&
+      reservation === invitation.staffId
+    );
+  }
+
+  return (
+    invitation.role === "general_manager" ||
+    invitation.role === "manager"
+  );
+}
+
+export async function activateStaffAccount(
+  username: string,
+  token: string,
+  password: string
+) {
+  if (!validStaffPassword(password)) {
+    throw new Error("Invalid staff password.");
+  }
+
+  if (
+    !(await validateStaffInvitation(
+      username,
+      token
+    ))
+  ) {
+    throw new Error("Invitation unavailable.");
+  }
+
+  const { redis, prefix } = getStaffDatabase();
+
+  const invitation =
+    await redis.get<StaffInvitation>(
+      `${prefix}:invitation:${username}`
+    );
+
+  if (
+    !invitation ||
+    invitation.tokenHash !== hashToken(token)
+  ) {
+    throw new Error("Invitation unavailable.");
+  }
+
+  const passwordHash =
+    await hashStaffPassword(password);
+
+  const result = await redis.eval<
+    (string | number)[],
+    number
+  >(
+    `
+    local raw = redis.call("GET", KEYS[1])
+
+    if not raw then
+      return 0
+    end
+
+    local invite = cjson.decode(raw)
+
+    if invite.tokenHash ~= ARGV[1]
+      or invite.username ~= ARGV[2]
+      or invite.staffId ~= ARGV[3]
+      or invite.expiresAt <= tonumber(ARGV[5]) then
+      return 0
+    end
+
+    if redis.call("EXISTS", KEYS[2]) == 1
+      or redis.call("EXISTS", KEYS[3]) == 1 then
+      return 0
+    end
+
+    if invite.role == "owner" then
+      if redis.call("EXISTS", KEYS[4]) == 1
+        or redis.call("GET", KEYS[5]) ~= invite.staffId then
+        return 0
+      end
+    elseif invite.role == "general_manager"
+      or invite.role == "manager" then
+
+      local ownerId = redis.call("GET", KEYS[4])
+
+      if not ownerId or ownerId ~= invite.issuedBy then
+        return 0
+      end
+
+      local rawOwner = redis.call("GET", KEYS[7])
+
+      if not rawOwner then
+        return 0
+      end
+
+      local owner = cjson.decode(rawOwner)
+
+      if owner.id ~= ownerId
+        or owner.role ~= "owner"
+        or owner.accessStatus ~= "active" then
+        return 0
+      end
+    else
+      return 0
+    end
+
+    if invite.role == "manager"
+      and #invite.managementGroups == 0 then
+      return 0
+    end
+
+    local account = {
+      id = invite.staffId,
+      username = invite.username,
+      displayName = invite.displayName,
+      role = invite.role,
+      managementGroups = invite.managementGroups,
+      passwordHash = ARGV[4],
+      accessStatus = "active",
+      sessionVersion = 0,
+      createdAt = ARGV[6],
+      updatedAt = ARGV[6]
+    }
+
+    local accountJson = cjson.encode(account)
+
+    if #invite.managementGroups == 0 then
+      accountJson = string.gsub(
+        accountJson,
+        '"managementGroups":{}',
+        '"managementGroups":[]'
+      )
+    end
+
+    redis.call("SET", KEYS[2], accountJson)
+    redis.call("SET", KEYS[3], invite.staffId)
+    redis.call("SADD", KEYS[6], invite.staffId)
+
+    if invite.role == "owner" then
+      redis.call("SET", KEYS[4], invite.staffId)
+      redis.call("DEL", KEYS[5])
+    end
+
+    redis.call("DEL", KEYS[1])
+
+    return 1
+    `,
+    [
+      `${prefix}:invitation:${username}`,
+      `${prefix}:account:${invitation.staffId}`,
+      `${prefix}:username:${username}`,
+      `${prefix}:owner`,
+      `${prefix}:owner-bootstrap`,
+      `${prefix}:registry`,
+      `${prefix}:account:${invitation.issuedBy}`,
+    ],
+    [
+      hashToken(token),
+      username,
+      invitation.staffId,
+      passwordHash,
+      Date.now(),
+      new Date().toISOString(),
+    ]
+  );
+
+  if (result !== 1) {
+    throw new Error(
+      "Invitation unavailable or already used."
+    );
+  }
+
+  return { success: true };
+}
+
