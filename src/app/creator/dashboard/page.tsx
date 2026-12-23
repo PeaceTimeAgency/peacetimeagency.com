@@ -4,6 +4,9 @@ import {
   getCreatorSession,
   logoutCreator,
 } from "@/lib/creator-auth";
+import { getApprovedIdentityByInternalId } from "@/lib/creator-identity";
+import { getAgencyRoster } from "@/lib/roster/db";
+import type { AgencyRosterCreator } from "@/lib/roster/types";
 import { getLiveSessions } from "@/lib/analytics/db";
 import {
   summarizeMonthlyAnalytics,
@@ -40,6 +43,20 @@ export default async function CreatorDashboard() {
 
     await logoutCreator();
     redirect("/creator/login");
+  }
+
+  let profile: AgencyRosterCreator | null = null;
+  try {
+    const identity = await getApprovedIdentityByInternalId(session.creatorId);
+    if (identity && identity.internalId === session.creatorId) {
+      const roster = await getAgencyRoster();
+      const matches = roster?.creators.filter(
+        (creator) => creator.tiktokCreatorId === identity.tiktokCreatorId
+      ) ?? [];
+      if (matches.length === 1) profile = matches[0];
+    }
+  } catch {
+    // Profile lookup failure must not expose another creator's data.
   }
 
   const month = getCurrentAnalyticsMonth();
@@ -188,7 +205,7 @@ export default async function CreatorDashboard() {
             </p>
 
             <h1 className="text-3xl md:text-4xl font-black mt-3">
-              Creator Dashboard
+              {profile ? `Welcome back, @${profile.username}` : "Creator Dashboard"}
             </h1>
 
             <p className="text-gray-400 mt-2">
@@ -200,7 +217,7 @@ export default async function CreatorDashboard() {
             <div className="flex items-center gap-2 rounded-full border border-green-500/20 bg-green-500/10 px-4 py-2">
               <span className="h-2 w-2 rounded-full bg-green-400" />
               <span className="text-xs font-bold text-green-400">
-                Authenticated
+                Active
               </span>
             </div>
 
@@ -244,6 +261,27 @@ export default async function CreatorDashboard() {
             </p>
           </div>
         </div>
+
+        {profile ? (
+          <section className="rounded-2xl border border-white/10 bg-[#141720] p-6">
+            <h2 className="text-xl font-bold">Your Agency Profile</h2>
+            <p className="mt-2 text-sm text-gray-400">From your latest imported Backstage roster record.</p>
+            <dl className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-5">
+              {[
+                ["TikTok username", `@${profile.username}`],
+                ["Management group", profile.group || "Not assigned"],
+                ["Agency join date", profile.joinTime || "Not available"],
+              ].map(([label, value]) => (
+                <div key={label} className="min-w-0 rounded-xl border border-white/10 bg-[#0d0f14] p-4">
+                  <dt className="text-xs uppercase tracking-wider text-gray-400">{label}</dt>
+                  <dd className="mt-2 font-bold break-words">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ) : (
+          <p className="text-sm text-gray-400">Agency profile details are not available yet. Your imported analytics remain accessible.</p>
+        )}
 
         {analyticsUnavailable && (
           <div
