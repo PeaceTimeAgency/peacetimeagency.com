@@ -199,3 +199,49 @@ export async function approveCreatorIdentity(input: {
   if (result !== 1) throw new Error(result === -1 ? "Roster changed. Refresh and review again." : "Identity already exists or conflicts with existing data.");
   return identity;
 }
+
+
+// Approved mappings must agree in both directions. Never infer authorization from a handle.
+export async function getApprovedIdentityByInternalId(internalId: string): Promise<ApprovedCreatorIdentity | null> {
+  const prefix = identityPrefix();
+  const link = await redis.get<ApprovedCreatorIdentity>(`${prefix}:internal:${encodeURIComponent(internalId)}`);
+  if (link === null) return null;
+  if (link.internalId !== internalId || typeof link.tiktokCreatorId !== "string" || !/^[0-9]{1,30}$/.test(link.tiktokCreatorId)) throw new Error("Invalid identity mapping.");
+  const reverse = await redis.get<ApprovedCreatorIdentity>(`${prefix}:tiktok:${link.tiktokCreatorId}`);
+  if (!reverse || reverse.internalId !== internalId || reverse.tiktokCreatorId !== link.tiktokCreatorId) throw new Error("Conflicting identity mapping.");
+  return link;
+}
+
+export async function isCreatorEligible(internalId: string): Promise<boolean> {
+  const link = await getApprovedIdentityByInternalId(internalId);
+  if (link) {
+    const roster = await getAgencyRoster();
+    return !!roster && roster.creators.filter(c => c.tiktokCreatorId === link.tiktokCreatorId).length === 1;
+  }
+  if (internalId.startsWith("tiktok:")) return false;
+  return (await readWebsiteIdentities()).some(c => c.id === internalId);
+}
+
+export async function resolveCreatorLoginHandle(handle: string): Promise<string | null> {
+  const prefix = identityPrefix();
+  const [roster, website] = await Promise.all([getAgencyRoster(), readWebsiteIdentities()]);
+  const matches = roster?.creators.filter(c => normalizeHandle(c.username) === handle) ?? [];
+  if (matches.length > 1) return null;
+  const candidates = new Set<string>();
+  if (matches.length === 1) {
+    const tiktokId = matches[0].tiktokCreatorId;
+    const link = await redis.get<ApprovedCreatorIdentity>(`${prefix}:tiktok:${tiktokId}`);
+    if (link !== null) {
+      if (link.tiktokCreatorId !== tiktokId || typeof link.internalId !== "string") return null;
+      const verified = await getApprovedIdentityByInternalId(link.internalId);
+      if (!verified || verified.tiktokCreatorId !== tiktokId) return null;
+      candidates.add(link.internalId);
+    }
+  }
+  for (const profile of website.filter(c => c.handle === handle)) {
+    const link = await getApprovedIdentityByInternalId(profile.id);
+    // Linked accounts use the current roster handle, not a stale website handle.
+    if (!link && !profile.id.startsWith("tiktok:")) candidates.add(profile.id);
+  }
+  return candidates.size === 1 ? [...candidates][0] : null;
+}
