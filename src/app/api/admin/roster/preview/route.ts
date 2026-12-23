@@ -41,7 +41,7 @@ if (!origin || origin !== trustedOrigin) {
     error: "Invalid request origin.",
   }, 403);
 }
-    }
+
 
     const contentType =
       request.headers.get("content-type");
