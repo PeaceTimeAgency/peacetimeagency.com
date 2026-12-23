@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 
 import type { AgencyRosterCreator, AgencyRosterSnapshot } from "@/lib/roster/types";
+import { getRosterAccountStatusAction } from "@/app/admin/invitation-actions";
 import { getAgencyRosterAction } from "@/app/admin/roster-actions";
 
 type ImportIssue = {
@@ -41,6 +42,8 @@ const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
 export default function RosterDashboard() {
   const [stored, setStored] = useState<AgencyRosterSnapshot | null>(null);
+  const [accountStatus, setAccountStatus] = useState<{ importId: string; statuses: Record<string, string> } | null>(null);
+  const [accountError, setAccountError] = useState(false);
   const [reading, setReading] = useState(true);
   const [readError, setReadError] = useState("");
   const [reload, setReload] = useState(0);
@@ -86,6 +89,22 @@ export default function RosterDashboard() {
       });
     return () => { active = false; };
   }, [reload]);
+
+  useEffect(() => {
+    if (!stored?.importId) return;
+    let active = true;
+    setAccountStatus(null);
+    setAccountError(false);
+    getRosterAccountStatusAction().then((result) => {
+      if (!active) return;
+      if (!result.success || result.rosterImportId !== stored.importId) {
+        setAccountError(true);
+        return;
+      }
+      setAccountStatus({ importId: result.rosterImportId, statuses: Object.fromEntries(result.statuses.map((item) => [item.tiktokCreatorId, item.status])) });
+    }).catch(() => { if (active) setAccountError(true); });
+    return () => { active = false; };
+  }, [stored?.importId, reload]);
 
   useEffect(() => {
     if (!preview?.previewToken) return;
@@ -589,6 +608,7 @@ export default function RosterDashboard() {
                   <tr>
                     {[
                       "Creator",
+                      "Account status",
                       "Group",
                       "Staff identity",
                       "Recruiter",
@@ -614,6 +634,12 @@ export default function RosterDashboard() {
                     >
                       <td className="p-4 font-bold">
                         @{creator.username}
+                      </td>
+
+                      <td className="p-4 text-white/70">
+                        {preview ? "Save roster first" : accountError ? "Unavailable" :
+                          accountStatus?.importId === stored?.importId && accountStatus ?
+                            accountStatus.statuses[creator.tiktokCreatorId] ?? "Review required" : "Checking..."}
                       </td>
 
                       <td className="p-4">
