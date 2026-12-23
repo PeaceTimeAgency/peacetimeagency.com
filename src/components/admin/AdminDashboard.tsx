@@ -17,9 +17,10 @@ import { GlobalSearch } from "@/components/admin/ui/GlobalSearch";
 import { getSiteSettingsAction, getDatabaseStatusAction } from "@/app/admin/actions";
 import { SiteSettings } from "@/lib/creators-db";
 import AnalyticsDashboard from "./AnalyticsDashboard";
+import RosterDashboard from "./RosterDashboard";
 import CreatorInvitationControls from "../CreatorInvitationControls";
 export default function AdminDashboard() {
-const [activeMainTab, setActiveMainTab] = useState<"creators" | "settings" | "news" | "analytics">("creators");
+const [activeMainTab, setActiveMainTab] = useState<"creators" | "settings" | "news" | "analytics" | "roster">("creators");
   const [creators, setCreators] = useState<Creator[]>([]);
   const [news, setNews] = useState<Article[]>([]);
   const [loading, setLoading] = useState(true);
@@ -197,7 +198,17 @@ const [activeMainTab, setActiveMainTab] = useState<"creators" | "settings" | "ne
     <LayoutDashboard className="w-3.5 h-3.5" />
     Analytics
 </button>
-
+<button
+  onClick={() => setActiveMainTab("roster")}
+  className={`flex items-center gap-2 px-5 py-2 rounded-lg text-xs font-black uppercase tracking-widest transition-all ${
+    activeMainTab === "roster"
+      ? "bg-white/10 text-white shadow-lg"
+      : "text-foreground-muted hover:text-white"
+  }`}
+>
+  <UserPlus className="w-3.5 h-3.5" />
+  Agency Roster
+</button>
             <button
               onClick={() => setActiveMainTab("settings")}
               className={`flex items-center gap-2 px-5 py-2 rounded-lg text-xs font-black uppercase tracking-widest transition-all ${
@@ -330,7 +341,17 @@ const [activeMainTab, setActiveMainTab] = useState<"creators" | "settings" | "ne
         exit={{ opacity: 0, y: -20 }}
         className="flex-1 min-h-0 overflow-auto"
     >
-        <AnalyticsDashboard creators={creators} />
+          <AnalyticsDashboard creators={creators} />
+    </motion.div>
+) : activeMainTab === "roster" ? (
+    <motion.div
+        key="roster"
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -20 }}
+        className="flex-1 min-h-0 overflow-auto"
+    >
+        <RosterDashboard />
     </motion.div>
 ) : (
 
