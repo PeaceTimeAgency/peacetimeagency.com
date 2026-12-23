@@ -1,6 +1,7 @@
 "use server";
 
 import { redis } from "@/lib/redis";
+import { createCreatorPasswordReset } from "@/lib/creator-auth";
 import { approveCreatorIdentity, previewCreatorIdentityMatches, getApprovedIdentityByInternalId } from "@/lib/creator-identity";
 import { getAgencyRoster } from "@/lib/roster/db";
 import { checkSession } from "./actions";
@@ -182,5 +183,146 @@ export async function revokeRosterInvitationAction(tiktokCreatorId: string, rost
     return await revokeCreatorInvitationAction(id);
   } catch {
     return {success: false as const, error: "Unable to revoke invitation. Refresh and verify the approved identity."};
+  }
+}
+
+async function enforceRecoveryRateLimit(
+  creatorId: string
+) {
+  const namespace = process.env.PTA_ANALYTICS_NAMESPACE;
+
+  if (
+    (namespace !== "development" &&
+      namespace !== "production") ||
+    !process.env.UPSTASH_REDIS_REST_URL ||
+    !process.env.UPSTASH_REDIS_REST_TOKEN
+  ) {
+    throw new Error("Recovery database unavailable.");
+  }
+
+  const prefix = `pta:creator-auth:v1:${namespace}`;
+  const encoded = encodeURIComponent(creatorId);
+
+  const allowed = await redis.eval<
+    (string | number)[],
+    number
+  >(
+    `
+    local creatorCount = tonumber(
+      redis.call("GET", KEYS[1]) or "0"
+    )
+
+    local agencyCount = tonumber(
+      redis.call("GET", KEYS[2]) or "0"
+    )
+
+    if creatorCount >= 5 or agencyCount >= 30 then
+      return 0
+    end
+
+    local creatorNext = redis.call("INCR", KEYS[1])
+    local agencyNext = redis.call("INCR", KEYS[2])
+
+    if creatorNext == 1 then
+      redis.call("EXPIRE", KEYS[1], ARGV[1])
+    end
+
+    if agencyNext == 1 then
+      redis.call("EXPIRE", KEYS[2], ARGV[1])
+    end
+
+    return 1
+    `,
+    [
+      `${prefix}:recovery-limit:${encoded}`,
+      `${prefix}:recovery-limit:agency`,
+    ],
+    [900]
+  );
+
+  return allowed === 1;
+}
+
+export async function generateRosterPasswordResetAction(
+  tiktokCreatorId: string,
+  rosterImportId: string
+) {
+  try {
+    const creatorId = await resolveRosterInvitationTarget(
+      tiktokCreatorId,
+      rosterImportId
+    );
+
+    const origin = getInvitationOrigin();
+
+    if (!(await enforceRecoveryRateLimit(creatorId))) {
+      return {
+        success: false as const,
+        error:
+          "Recovery request limit reached. Please try again in 15 minutes.",
+      };
+    }
+
+    const recovery = await createCreatorPasswordReset(
+      creatorId
+    );
+
+    const url = new URL(
+      "/creator/reset-password",
+      origin
+    );
+
+    url.searchParams.set("creatorId", creatorId);
+    url.searchParams.set("token", recovery.token);
+
+    return {
+      success: true as const,
+      recoveryUrl: url.toString(),
+      expiresAt: recovery.expiresAt,
+    };
+  } catch {
+    return {
+      success: false as const,
+      error:
+        "Unable to generate recovery link. Verify the creator has an activated account and refresh the roster.",
+    };
+  }
+}
+
+export async function revokeRosterPasswordResetAction(
+  tiktokCreatorId: string,
+  rosterImportId: string
+) {
+  try {
+    const creatorId = await resolveRosterInvitationTarget(
+      tiktokCreatorId,
+      rosterImportId
+    );
+
+    const namespace = process.env.PTA_ANALYTICS_NAMESPACE;
+
+    if (
+      (namespace !== "development" &&
+        namespace !== "production") ||
+      !process.env.UPSTASH_REDIS_REST_URL ||
+      !process.env.UPSTASH_REDIS_REST_TOKEN
+    ) {
+      throw new Error("Recovery database unavailable.");
+    }
+
+    const encoded = encodeURIComponent(creatorId);
+
+    await redis.del(
+      `pta:creator-auth:v1:${namespace}:password-reset:${encoded}`
+    );
+
+    return {
+      success: true as const,
+    };
+  } catch {
+    return {
+      success: false as const,
+      error: "Unable to revoke recovery link.",
+    };
   }
 }
