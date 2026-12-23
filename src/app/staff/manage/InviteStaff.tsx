@@ -29,6 +29,22 @@ export default function InviteStaff() {
     expiresAt: number;
   } | null>(null);
 
+  useEffect(() => {
+    function handleRevoked(event: Event) {
+      const revokedUsername = (event as CustomEvent<string>).detail;
+      if (!invitation || !revokedUsername) return;
+      const currentUsername = new URL(invitation.url).searchParams.get("username");
+      if (currentUsername === revokedUsername) {
+        setInvitation(null);
+        setCopied(false);
+        setError("");
+      }
+    }
+
+    window.addEventListener("pta:staff-invitation-revoked", handleRevoked);
+    return () => window.removeEventListener("pta:staff-invitation-revoked", handleRevoked);
+  }, [invitation]);
+
   async function loadGroups() {
     setLoading(true);
     setError("");
@@ -123,6 +139,7 @@ export default function InviteStaff() {
         url: result.invitationUrl,
         expiresAt: result.expiresAt,
       });
+      window.dispatchEvent(new Event("pta:staff-invitations-changed"));
     } catch {
       setError("Unable to generate invitation.");
     } finally {
