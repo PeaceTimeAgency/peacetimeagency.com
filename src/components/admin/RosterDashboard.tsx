@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   FileSpreadsheet,
   Upload,
@@ -21,6 +21,8 @@ type ImportIssue = {
 type RosterPreview = {
   success: true;
   fileHash: string;
+  previewToken: string | null;
+  canConfirm: boolean;
   exportedAt: string;
   creatorCount: number;
   existingCreatorCount: number;
@@ -39,6 +41,10 @@ const MAX_FILE_SIZE = 5 * 1024 * 1024;
 export default function RosterDashboard() {
   const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [savedCount, setSavedCount] = useState<number | null>(null);
+  const [expired, setExpired] = useState(false);
+  const busy = useRef(false);
   const [preview, setPreview] =
     useState<RosterPreview | null>(null);
 
@@ -51,7 +57,16 @@ export default function RosterDashboard() {
   const [managerFilter, setManagerFilter] =
     useState("");
 
+  useEffect(() => {
+    if (!preview?.previewToken) return;
+    const timer = window.setTimeout(() => setExpired(true), 14 * 60 * 1000);
+    return () => window.clearTimeout(timer);
+  }, [preview]);
+
   function selectFile(selected: File | null) {
+    if (busy.current) return;
+    setSavedCount(null);
+    setExpired(false);
     setFile(null);
     setPreview(null);
     setError("");
@@ -79,7 +94,10 @@ export default function RosterDashboard() {
   }
 
   async function previewRoster() {
-    if (!file || loading) return;
+    if (!file || busy.current) return;
+    busy.current = true;
+    setSavedCount(null);
+    setExpired(false);
 
     setLoading(true);
     setPreview(null);
@@ -129,7 +147,56 @@ export default function RosterDashboard() {
         "Unable to connect to the roster service."
       );
     } finally {
+      busy.current = false;
       setLoading(false);
+    }
+  }
+
+  async function confirmRoster() {
+    if (!file || !preview?.previewToken || !preview.canConfirm ||
+        !preview.isNewerExport || preview.missingCreatorCount > 0 ||
+        expired || savedCount !== null || busy.current) return;
+
+    if (!window.confirm(
+      `Save ${preview.creatorCount} creator records to the private agency roster? ` +
+      `Review all warnings before continuing. ${preview.warnings.length} warning(s).`
+    )) return;
+
+    busy.current = true;
+    setImporting(true);
+    setError("");
+    setIssues([]);
+    try {
+      const response = await fetch("/api/admin/roster/preview", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "X-Roster-Filename": encodeURIComponent(file.name),
+          "X-Roster-Operation": "confirm",
+          "X-Roster-Preview-Token": preview.previewToken,
+        },
+        body: file,
+      });
+      const data = await response.json();
+      if (!response.ok || data.success !== true ||
+          data.roster?.creatorCount !== preview.creatorCount) {
+        setError(data.error || "Import could not be verified. Preview again to check the stored roster.");
+        setIssues([
+          ...(Array.isArray(data.errors) ? data.errors : []),
+          ...(Array.isArray(data.warnings) ? data.warnings : []),
+        ]);
+        setExpired(true);
+        return;
+      }
+      setSavedCount(data.roster.creatorCount);
+    } catch {
+      setError("Import result could not be verified. Preview again to check whether the roster was saved.");
+      setExpired(true);
+    } finally {
+      busy.current = false;
+      setImporting(false);
     }
   }
 
@@ -204,7 +271,7 @@ export default function RosterDashboard() {
           id="roster-file"
           type="file"
           accept=".xlsx"
-          disabled={loading}
+          disabled={loading || importing}
           onChange={(event) =>
             selectFile(event.target.files?.[0] ?? null)
           }
@@ -224,7 +291,7 @@ export default function RosterDashboard() {
 
         <button
           type="button"
-          disabled={!file || loading}
+          disabled={!file || loading || importing}
           onClick={previewRoster}
           className="flex items-center gap-2 px-5 py-3 rounded-xl bg-primary font-bold disabled:opacity-40"
         >
@@ -271,7 +338,7 @@ export default function RosterDashboard() {
           >
             <div className="flex items-center gap-2 text-green-400 font-bold">
               <CheckCircle2 className="w-5 h-5" />
-              Spreadsheet validated successfully
+              {savedCount !== null ? "Roster saved successfully" : "Spreadsheet validated successfully"}
             </div>
 
             <p className="mt-2 text-xs text-white/60">
@@ -285,7 +352,7 @@ export default function RosterDashboard() {
             </p>
 
             <p className="mt-1 text-xs text-white/60">
-              Preview only. No roster records saved.
+              {savedCount !== null ? `${savedCount} creator records saved to the private roster.` : "Preview only. No roster records saved."}
             </p>
           </div>
 
@@ -297,7 +364,7 @@ export default function RosterDashboard() {
               ["Unassigned", preview.unassignedCreatorCount],
               ["Staff identities", preview.managerCount],
               ["Groups detected", groups.size],
-              ["Stored roster", preview.existingCreatorCount],
+              ["Stored roster", savedCount ?? preview.existingCreatorCount],
             ].map(([label, value]) => (
               <div
                 key={label}
@@ -540,14 +607,21 @@ export default function RosterDashboard() {
           <div className="rounded-xl border border-white/10 bg-white/5 p-4">
             <button
               type="button"
-              disabled
-              className="rounded-xl bg-white/10 px-5 py-3 font-bold opacity-50 cursor-not-allowed"
+              disabled={loading || importing || expired || savedCount !== null || !preview.canConfirm || !preview.previewToken || !preview.isNewerExport || preview.missingCreatorCount > 0}
+              onClick={confirmRoster}
+              className="flex items-center gap-2 rounded-xl bg-primary px-5 py-3 font-bold disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              Confirm roster import
+              {importing && <Loader2 className="w-4 h-4 animate-spin" />}
+              {savedCount !== null ? "Roster imported" : importing ? "Saving roster..." : "Confirm roster import"}
             </button>
 
             <p className="mt-3 text-xs text-white/50">
-              Saving will be enabled after preview testing.
+              {savedCount !== null ? "Import complete. The roster is stored privately." :
+                expired ? "Preview again before importing." :
+                preview.missingCreatorCount > 0 ? "Import blocked until missing creators are reviewed." :
+                !preview.isNewerExport ? "This export is not newer than the stored roster." :
+                !preview.canConfirm || !preview.previewToken ? "Confirmation unavailable. Preview again." :
+                "Review the creator records and warnings before saving. Preview confirmation expires shortly."}
             </p>
           </div>
         </>
