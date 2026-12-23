@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 
 import type { AgencyRosterCreator, AgencyRosterSnapshot } from "@/lib/roster/types";
-import { approveRosterIdentityAction, getRosterAccountStatusAction, generateRosterInvitationAction, revokeRosterInvitationAction } from "@/app/admin/invitation-actions";
+import { approveRosterIdentityAction, getRosterAccountStatusAction, generateRosterInvitationAction, revokeRosterInvitationAction, generateRosterPasswordResetAction, revokeRosterPasswordResetAction } from "@/app/admin/invitation-actions";
 import { getAgencyRosterAction } from "@/app/admin/roster-actions";
 
 type ImportIssue = {
@@ -44,6 +44,7 @@ export default function RosterDashboard() {
   const [stored, setStored] = useState<AgencyRosterSnapshot | null>(null);
   const [accountStatus, setAccountStatus] = useState<{ importId: string; statuses: Record<string, string>; candidates: Record<string, string | null> } | null>(null);
   const [issued, setIssued] = useState<{username: string; url: string; expiresAt: number} | null>(null);
+  const [recovery, setRecovery] = useState<{ username: string; url: string; expiresAt: number } | null>(null);
   const [approving, setApproving] = useState(false);
   const [approvalMessage, setApprovalMessage] = useState("");
   const [accountError, setAccountError] = useState(false);
@@ -140,6 +141,7 @@ export default function RosterDashboard() {
     setApproving(true);
     busy.current = true;
     setIssued(null);
+    setRecovery(null);
     setApprovalMessage("");
     try {
       if (revoke) {
@@ -161,9 +163,43 @@ export default function RosterDashboard() {
     }
   }
 
+  useEffect(() => {
+    if (!recovery) return;
+    const timer = window.setTimeout(() => setRecovery(null), Math.max(0, recovery.expiresAt - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [recovery]);
+
+  async function manageRecovery(creator: AgencyRosterCreator, revoke = false) {
+    if (!stored || preview || approving || busy.current || accountStatus?.importId !== stored.importId || accountStatus.statuses[creator.tiktokCreatorId] !== "Activated") return;
+    if (!window.confirm(revoke ? `Revoke any unused recovery link for @${creator.username}?` : `Generate a password recovery link for @${creator.username}? This replaces any previous recovery link. Share only with the verified creator.`)) return;
+    busy.current = true;
+    setApproving(true);
+    setIssued(null);
+    setRecovery(null);
+    setApprovalMessage("");
+    try {
+      if (revoke) {
+        const result = await revokeRosterPasswordResetAction(creator.tiktokCreatorId, stored.importId);
+        setApprovalMessage(result.success ? `Recovery link revoked for @${creator.username}.` : result.error);
+      } else {
+        const result = await generateRosterPasswordResetAction(creator.tiktokCreatorId, stored.importId);
+        if (result.success) {
+          setRecovery({ username: creator.username, url: result.recoveryUrl, expiresAt: result.expiresAt });
+          setApprovalMessage("Recovery link generated. See the private link above the roster.");
+        } else setApprovalMessage(result.error);
+      }
+    } catch {
+      setApprovalMessage("Recovery request result unavailable. Verify before retrying.");
+    } finally {
+      busy.current = false;
+      setApproving(false);
+    }
+  }
+
   function selectFile(selected: File | null) {
     if (busy.current) return;
     setIssued(null);
+    setRecovery(null);
     setSavedCount(null);
     setExpired(false);
     setFile(null);
@@ -463,6 +499,13 @@ export default function RosterDashboard() {
         <button type="button" className="rounded border border-white/20 px-3 py-2" onClick={async () => { try { await navigator.clipboard.writeText(issued.url); setApprovalMessage("Invitation copied."); } catch { setApprovalMessage("Select and copy the link manually."); } }}>Copy invitation</button>
         <button type="button" className="ml-3 underline" onClick={() => setIssued(null)}>Hide link</button>
       </div>}
+      {recovery && !preview && <div className="rounded-xl border border-green-500/20 p-4 space-y-3">
+        <p className="font-bold">Password recovery for @{recovery.username}</p>
+        <p className="text-sm text-white/60">Expires {new Date(recovery.expiresAt).toLocaleString()}. Share privately with the verified creator only. Hiding this link does not revoke it.</p>
+        <input aria-label="Private recovery link" readOnly value={recovery.url} className="w-full rounded bg-white/5 p-3 text-sm" onFocus={e => e.target.select()} />
+        <button type="button" className="rounded border border-white/20 px-3 py-2" onClick={async () => { try { if (Date.now() >= recovery.expiresAt) { setRecovery(null); return; } await navigator.clipboard.writeText(recovery.url); setApprovalMessage("Recovery link copied."); } catch { setApprovalMessage("Select and copy the link manually."); } }}>Copy recovery link</button>
+        <button type="button" className="ml-3 underline" onClick={() => setRecovery(null)}>Hide link</button>
+      </div>}
       {(preview || stored) && (
         <>
           <div
@@ -705,6 +748,12 @@ export default function RosterDashboard() {
                           <div className="flex gap-2 mt-2">
                             <button type="button" disabled={approving || importing || loading} onClick={() => void manageInvitation(creator)} className="rounded border border-white/20 px-2 py-1 text-xs disabled:opacity-50">{accountStatus.statuses[creator.tiktokCreatorId] === "Invitation pending" ? "Reissue" : "Generate invitation"}</button>
                             {accountStatus.statuses[creator.tiktokCreatorId] === "Invitation pending" && <button type="button" disabled={approving || importing || loading} onClick={() => void manageInvitation(creator, true)} className="rounded border border-white/20 px-2 py-1 text-xs disabled:opacity-50">Revoke</button>}
+                          </div>
+                        )}
+                        {!preview && !accountError && accountStatus && accountStatus.importId === stored?.importId && accountStatus.statuses[creator.tiktokCreatorId] === "Activated" && (
+                          <div className="flex gap-2 mt-2">
+                            <button type="button" disabled={approving || importing || loading} onClick={() => void manageRecovery(creator)} className="rounded border border-white/20 px-2 py-1 text-xs disabled:opacity-50">Reset Password</button>
+                            <button type="button" disabled={approving || importing || loading} onClick={() => void manageRecovery(creator, true)} className="rounded border border-white/20 px-2 py-1 text-xs disabled:opacity-50">Revoke Recovery Link</button>
                           </div>
                         )}
                       </td>
