@@ -3,9 +3,9 @@ import { checkSession } from "@/app/admin/actions";
 import { redis } from "@/lib/redis";
 import { validateRosterUpload } from "@/lib/roster/upload-validation";
 import { parseRosterWorkbook } from "@/lib/roster/parser";
-import { getAgencyRoster } from "@/lib/roster/db";
+import { getAgencyRoster, saveAgencyRoster, RosterConflictError } from "@/lib/roster/db";
 import { MAX_ROSTER_FILE_BYTES } from "@/lib/roster/types";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,6 +42,15 @@ if (!origin || origin !== trustedOrigin) {
   }, 403);
 }
 
+
+    const operation = request.headers.get("x-roster-operation") ?? "preview";
+    if (operation !== "preview" && operation !== "confirm") {
+      return respond({ error: "Invalid roster operation." }, 400);
+    }
+    const previewToken = request.headers.get("x-roster-preview-token") ?? "";
+    if (operation === "confirm" && !/^[0-9a-f-]{36}$/i.test(previewToken)) {
+      return respond({ error: "A valid preview is required." }, 400);
+    }
 
     const contentType =
       request.headers.get("content-type");
@@ -224,8 +233,37 @@ if (!origin || origin !== trustedOrigin) {
       .update(buffer)
       .digest("hex");
 
+    const canConfirm = isNewerExport && missingCreators.length === 0;
+
+    if (operation === "confirm") {
+      const reviewed = await redis.get<{
+        fileHash: string;
+        expectedImportId: string | null;
+      }>(`pta:roster:v1:${namespace}:preview:${previewToken}`);
+
+      if (!reviewed || reviewed.fileHash !== fileHash ||
+          reviewed.expectedImportId !== (existing?.importId ?? null)) {
+        return respond({ error: "Preview expired or changed. Preview again." }, 409);
+      }
+      if (!canConfirm) {
+        return respond({ error: "Import blocked: outdated export or missing creators." }, 409);
+      }
+      const snapshot = await saveAgencyRoster(parsed, reviewed.expectedImportId);
+      return respond({ success: true, roster: snapshot });
+    }
+
+    const token = canConfirm ? randomUUID() : null;
+    if (token) {
+      await redis.set(`pta:roster:v1:${namespace}:preview:${token}`, {
+        fileHash,
+        expectedImportId: existing?.importId ?? null,
+      }, { ex: 900 });
+    }
+
     return respond({
       success: true,
+      previewToken: token,
+      canConfirm,
       fileHash,
       exportedAt: parsed.exportedAt,
       creatorCount: parsed.creators.length,
@@ -241,11 +279,14 @@ if (!origin || origin !== trustedOrigin) {
       missingCreators,
       warnings: parsed.warnings,
     });
-  } catch {
-    console.error("[ROSTER] Spreadsheet preview failed.");
+  } catch (error) {
+    if (error instanceof RosterConflictError) {
+      return respond({ error: error.message }, 409);
+    }
+    console.error("[ROSTER] Spreadsheet operation failed.");
 
     return respond({
-      error: "Unable to preview the spreadsheet.",
+      error: "Unable to process the spreadsheet.",
     }, 500);
   }
 }
