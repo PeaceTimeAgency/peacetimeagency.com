@@ -4,6 +4,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getStaffSession } from "@/lib/staff/auth";
 import { getStaffDirectory } from "@/lib/staff/directory";
+import { getStaffDirectory } from "@/lib/staff/directory";
+import InviteStaff from "./InviteStaff";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -130,6 +132,8 @@ export default async function StaffManagementPage() {
             </p>
           </div>
         </section>
+
+        <InviteStaff />
 
         <section className="overflow-hidden rounded-2xl border border-white/10 bg-[#11141d]">
 
