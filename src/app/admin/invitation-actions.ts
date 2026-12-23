@@ -1,7 +1,8 @@
 "use server";
 
 import { redis } from "@/lib/redis";
-import { approveCreatorIdentity, previewCreatorIdentityMatches } from "@/lib/creator-identity";
+import { approveCreatorIdentity, previewCreatorIdentityMatches, getApprovedIdentityByInternalId } from "@/lib/creator-identity";
+import { getAgencyRoster } from "@/lib/roster/db";
 import { checkSession } from "./actions";
 import {
   createCreatorInvitation,
@@ -112,7 +113,16 @@ export async function getRosterAccountStatusAction() {
     const statuses = await Promise.all(result.matches.map(async (match) => {
       const base = { tiktokCreatorId: match.tiktokCreatorId, candidateInternalId: match.status === "candidate" ? match.candidateInternalIds[0] : null };
       const linked = await redis.get<{internalId: string; tiktokCreatorId: string}>(`pta:creator-identity:v1:${namespace}:tiktok:${match.tiktokCreatorId}`);
-      if (linked) return { ...base, status: "Identity approved" };
+      if (linked) {
+        const verified = await getApprovedIdentityByInternalId(linked.internalId);
+        if (!verified || verified.tiktokCreatorId !== match.tiktokCreatorId) throw new Error("Identity conflict.");
+        const encoded = encodeURIComponent(verified.internalId);
+        const [account, invitation] = await Promise.all([
+          redis.get<{creatorId: string}>(`${prefix}:account:${encoded}`),
+          redis.get<{creatorId: string; expiresAt: number}>(`${prefix}:invitation:${encoded}`),
+        ]);
+        return { ...base, candidateInternalId: null, status: account?.creatorId === verified.internalId ? "Activated" : invitation?.creatorId === verified.internalId && invitation.expiresAt > Date.now() ? "Invitation pending" : "Identity approved" };
+      }
       if (match.status !== "candidate" || match.candidateInternalIds.length !== 1) {
         return { ...base, status: match.status === "ambiguous" ? "Review required" : "Not linked" };
       }
@@ -139,5 +149,38 @@ export async function approveRosterIdentityAction(input: {tiktokCreatorId: strin
     return { success: true as const };
   } catch {
     return { success: false as const, error: "Approval failed. Refresh the roster and check for identity conflicts." };
+  }
+}
+
+// Resolve the approved identity on the server, never from a client-supplied internal ID.
+async function resolveRosterInvitationTarget(tiktokCreatorId: string, rosterImportId: string) {
+  await requireAdmin();
+  if (typeof tiktokCreatorId !== "string" || !/^[0-9]{1,30}$/.test(tiktokCreatorId) || typeof rosterImportId !== "string") throw new Error("Invalid request.");
+  const namespace = process.env.PTA_ANALYTICS_NAMESPACE;
+  if (namespace !== "development" && namespace !== "production") throw new Error("Invalid environment.");
+  const roster = await getAgencyRoster();
+  if (!roster || roster.importId !== rosterImportId || roster.creators.filter(c => c.tiktokCreatorId === tiktokCreatorId).length !== 1) throw new Error("Roster changed.");
+  const link = await redis.get<{internalId: string}>(`pta:creator-identity:v1:${namespace}:tiktok:${tiktokCreatorId}`);
+  if (!link || typeof link.internalId !== "string") throw new Error("Identity not approved.");
+  const verified = await getApprovedIdentityByInternalId(link.internalId);
+  if (!verified || verified.tiktokCreatorId !== tiktokCreatorId) throw new Error("Identity conflict.");
+  return verified.internalId;
+}
+
+export async function generateRosterInvitationAction(tiktokCreatorId: string, rosterImportId: string) {
+  try {
+    const id = await resolveRosterInvitationTarget(tiktokCreatorId, rosterImportId);
+    return await generateCreatorInvitationAction(id);
+  } catch {
+    return {success: false as const, error: "Unable to issue invitation. Refresh and verify the approved identity."};
+  }
+}
+
+export async function revokeRosterInvitationAction(tiktokCreatorId: string, rosterImportId: string) {
+  try {
+    const id = await resolveRosterInvitationTarget(tiktokCreatorId, rosterImportId);
+    return await revokeCreatorInvitationAction(id);
+  } catch {
+    return {success: false as const, error: "Unable to revoke invitation. Refresh and verify the approved identity."};
   }
 }
