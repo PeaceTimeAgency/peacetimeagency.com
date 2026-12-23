@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 
 import type { AgencyRosterCreator, AgencyRosterSnapshot } from "@/lib/roster/types";
-import { approveRosterIdentityAction, getRosterAccountStatusAction, generateRosterInvitationAction, revokeRosterInvitationAction, generateRosterPasswordResetAction, revokeRosterPasswordResetAction } from "@/app/admin/invitation-actions";
+import { approveRosterIdentityAction, getRosterAccountStatusAction, generateRosterInvitationAction, revokeRosterInvitationAction, generateRosterPasswordResetAction, revokeRosterPasswordResetAction, setRosterCreatorAccessAction } from "@/app/admin/invitation-actions";
 import { getAgencyRosterAction } from "@/app/admin/roster-actions";
 
 type ImportIssue = {
@@ -191,6 +191,30 @@ export default function RosterDashboard() {
     } catch {
       setApprovalMessage("Recovery request result unavailable. Verify before retrying.");
     } finally {
+      busy.current = false;
+      setApproving(false);
+    }
+  }
+
+  async function manageAccess(creator: AgencyRosterCreator, status: "active" | "suspended" | "removed") {
+    if (!stored || preview || approving || busy.current || accountError || accountStatus?.importId !== stored.importId) return;
+    const current = accountStatus.statuses[creator.tiktokCreatorId];
+    if (status === "active" ? !["Suspended", "Access removed"].includes(current) : status === "suspended" ? current !== "Activated" : !["Activated", "Suspended"].includes(current)) return;
+    const action = status === "active" ? (current === "Access removed" ? "Reauthorize access" : "Restore access") : status === "suspended" ? "Suspend access" : "Remove access";
+    if (!window.confirm(`${action} for @${creator.username}? ${status === "active" ? "This allows login with existing credentials." : "This blocks portal access and invalidates existing sessions and recovery links."} Historical analytics will be retained.`)) return;
+    busy.current = true;
+    setApproving(true);
+    setIssued(null);
+    setRecovery(null);
+    setApprovalMessage("");
+    try {
+      const result = await setRosterCreatorAccessAction(creator.tiktokCreatorId, stored.importId, status);
+      setApprovalMessage(result.success ? `Access status updated for @${creator.username}.` : result.error);
+    } catch {
+      setApprovalMessage("Access change result unavailable. Verify account status before retrying.");
+    } finally {
+      setAccountStatus(null);
+      setReload(n => n + 1);
       busy.current = false;
       setApproving(false);
     }
@@ -414,7 +438,7 @@ export default function RosterDashboard() {
           id="roster-file"
           type="file"
           accept=".xlsx"
-          disabled={reading || loading || importing}
+          disabled={reading || loading || importing || approving}
           onChange={(event) =>
             selectFile(event.target.files?.[0] ?? null)
           }
@@ -434,7 +458,7 @@ export default function RosterDashboard() {
 
         <button
           type="button"
-          disabled={!file || reading || loading || importing}
+          disabled={!file || reading || loading || importing || approving}
           onClick={previewRoster}
           className="flex items-center gap-2 px-5 py-3 rounded-xl bg-primary font-bold disabled:opacity-40"
         >
@@ -754,6 +778,19 @@ export default function RosterDashboard() {
                           <div className="flex gap-2 mt-2">
                             <button type="button" disabled={approving || importing || loading} onClick={() => void manageRecovery(creator)} className="rounded border border-white/20 px-2 py-1 text-xs disabled:opacity-50">Reset Password</button>
                             <button type="button" disabled={approving || importing || loading} onClick={() => void manageRecovery(creator, true)} className="rounded border border-white/20 px-2 py-1 text-xs disabled:opacity-50">Revoke Recovery Link</button>
+                          </div>
+                        )}
+                        {!preview && !accountError && accountStatus && accountStatus.importId === stored?.importId && ["Activated", "Suspended", "Access removed"].includes(accountStatus.statuses[creator.tiktokCreatorId]) && (
+                          <div className="flex flex-wrap gap-2 mt-2">
+                            {accountStatus.statuses[creator.tiktokCreatorId] === "Activated" && (
+                              <button type="button" disabled={approving || importing || loading} onClick={() => void manageAccess(creator, "suspended")} className="rounded border border-amber-500/30 text-amber-300 px-2 py-1 text-xs disabled:opacity-50">Suspend Access</button>
+                            )}
+                            {accountStatus.statuses[creator.tiktokCreatorId] !== "Access removed" && (
+                              <button type="button" disabled={approving || importing || loading} onClick={() => void manageAccess(creator, "removed")} className="rounded border border-red-500/30 text-red-300 px-2 py-1 text-xs disabled:opacity-50">Remove Access</button>
+                            )}
+                            {accountStatus.statuses[creator.tiktokCreatorId] !== "Activated" && (
+                              <button type="button" disabled={approving || importing || loading} onClick={() => void manageAccess(creator, "active")} className="rounded border border-green-500/30 text-green-300 px-2 py-1 text-xs disabled:opacity-50">{accountStatus.statuses[creator.tiktokCreatorId] === "Access removed" ? "Reauthorize Access" : "Restore Access"}</button>
+                            )}
                           </div>
                         )}
                       </td>
