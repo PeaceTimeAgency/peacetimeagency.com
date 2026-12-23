@@ -4,7 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getStaffSession } from "@/lib/staff/auth";
 import { getStaffDirectory } from "@/lib/staff/directory";
-import { getStaffDirectory } from "@/lib/staff/directory";
+
 import InviteStaff from "./InviteStaff";
 
 export const dynamic = "force-dynamic";
