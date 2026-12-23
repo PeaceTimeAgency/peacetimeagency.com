@@ -3,6 +3,8 @@
 
 import { getStaffSession } from "@/lib/staff/auth";
 import { getStaffDatabase } from "@/lib/staff/db";
+import { setStaffAccessStatus, validStaffId } from "@/lib/staff/accounts";
+import { revalidatePath } from "next/cache";
 
 
 import {
@@ -281,4 +283,42 @@ export async function getPendingStaffInvitationsAction() {
       error: "Unable to retrieve pending staff invitations.",
     };
   }
+}
+
+
+export async function setStaffAccessStatusAction(
+  staffId: string,
+  expectedStatus: "active" | "suspended" | "removed",
+  nextStatus: "active" | "suspended" | "removed"
+) {
+  try {
+    const owner = await requireOwner();
+    const statuses = ["active", "suspended", "removed"];
+
+    if (
+      !validStaffId(staffId) ||
+      staffId === owner.id ||
+      !statuses.includes(expectedStatus) ||
+      !statuses.includes(nextStatus) ||
+      expectedStatus === nextStatus ||
+      (expectedStatus === "removed" && nextStatus === "suspended")
+    ) {
+      return {
+        success: false as const,
+        error: "Invalid staff access change.",
+      };
+    }
+
+    await setStaffAccessStatus(
+      owner.id, staffId, expectedStatus, nextStatus
+    );
+  } catch {
+    return {
+      success: false as const,
+      error: "Unable to change staff access. Refresh and try again.",
+    };
+  }
+
+  revalidatePath("/staff/manage");
+  return { success: true as const };
 }
