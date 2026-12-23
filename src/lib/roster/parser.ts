@@ -314,34 +314,43 @@ export async function parseRosterWorkbook(
         continue;
       }
 
-      const username = normalizeUsername(
-        get("Creator's username")
-      );
-
-      if (!username) {
+           if (seenIds.has(tiktokCreatorId)) {
         result.errors.push({
           row: rowNumber,
-          field: "Creator's username",
-          message: "Missing or invalid TikTok username.",
-        });
-
-        continue;
-      }
-
-      if (
-        seenIds.has(tiktokCreatorId) ||
-        seenUsernames.has(username)
-      ) {
-        result.errors.push({
-          row: rowNumber,
-          field: "creator",
-          message: "Duplicate creator ID or username.",
+          field: "Creator ID:",
+          message: "Duplicate creator ID.",
         });
 
         continue;
       }
 
       seenIds.add(tiktokCreatorId);
+
+      const username = normalizeUsername(
+        get("Creator's username")
+      );
+
+      if (!username) {
+        result.warnings.push({
+          row: rowNumber,
+          field: "Creator's username",
+          message:
+            "Creator skipped due to missing or invalid username. Account may be banned, removed, or unavailable. Review required.",
+        });
+
+        continue;
+      }
+
+      if (seenUsernames.has(username)) {
+        result.errors.push({
+          row: rowNumber,
+          field: "Creator's username",
+          message: "Duplicate creator username.",
+        });
+
+        continue;
+      }
+
       seenUsernames.add(username);
 
       const errorCount = result.errors.length;
