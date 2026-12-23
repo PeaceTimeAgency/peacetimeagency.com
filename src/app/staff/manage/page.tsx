@@ -8,6 +8,7 @@ import { getStaffDirectory } from "@/lib/staff/directory";
 import InviteStaff from "./InviteStaff";
 
 import PendingInvitations from "./PendingInvitations";
+import StaffAccessControls from "./StaffAccessControls";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -200,9 +201,17 @@ export default async function StaffManagementPage() {
                         : "rounded-full bg-amber-500/10 px-3 py-1 text-xs text-amber-400"
                     }
                   >
-                    {STATUS_LABELS[account.accessStatus]}
-                  </span>
-                </div>
+                      {STATUS_LABELS[account.accessStatus]}
+  </span>
+
+  <StaffAccessControls
+    key={`${account.id}:${account.accessStatus}:${account.updatedAt}`}
+    id={account.id}
+    displayName={account.displayName}
+    role={account.role}
+    accessStatus={account.accessStatus}
+  />
+</div>
               </div>
             ))}
           </div>
