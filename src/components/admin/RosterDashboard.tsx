@@ -10,7 +10,8 @@ import {
   Users,
 } from "lucide-react";
 
-import type { AgencyRosterCreator } from "@/lib/roster/types";
+import type { AgencyRosterCreator, AgencyRosterSnapshot } from "@/lib/roster/types";
+import { getAgencyRosterAction } from "@/app/admin/roster-actions";
 
 type ImportIssue = {
   row: number;
@@ -39,6 +40,10 @@ type RosterPreview = {
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
 export default function RosterDashboard() {
+  const [stored, setStored] = useState<AgencyRosterSnapshot | null>(null);
+  const [reading, setReading] = useState(true);
+  const [readError, setReadError] = useState("");
+  const [reload, setReload] = useState(0);
   const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -58,6 +63,31 @@ export default function RosterDashboard() {
     useState("");
 
   useEffect(() => {
+    let active = true;
+    getAgencyRosterAction()
+      .then((result) => {
+        if (!active) return;
+        if (result.success) {
+          setStored(result.roster);
+          setReadError("");
+        } else {
+          setStored(null);
+          setReadError(result.error);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setStored(null);
+          setReadError("Unable to load the saved roster.");
+        }
+      })
+      .finally(() => {
+        if (active) setReading(false);
+      });
+    return () => { active = false; };
+  }, [reload]);
+
+  useEffect(() => {
     if (!preview?.previewToken) return;
     const timer = window.setTimeout(() => setExpired(true), 14 * 60 * 1000);
     return () => window.clearTimeout(timer);
@@ -68,6 +98,10 @@ export default function RosterDashboard() {
     setSavedCount(null);
     setExpired(false);
     setFile(null);
+    if (!selected) {
+      const input = document.getElementById("roster-file") as HTMLInputElement | null;
+      if (input) input.value = "";
+    }
     setPreview(null);
     setError("");
     setIssues([]);
@@ -191,6 +225,9 @@ export default function RosterDashboard() {
         return;
       }
       setSavedCount(data.roster.creatorCount);
+      setStored(data.roster);
+      setReadError("");
+      setPreview(null);
     } catch {
       setError("Import result could not be verified. Preview again to check whether the roster was saved.");
       setExpired(true);
@@ -200,12 +237,13 @@ export default function RosterDashboard() {
     }
   }
 
+  const displayedCreators = preview?.creators ?? stored?.creators ?? [];
   const managers = new Map<string, number>();
   const groups = new Map<string, number>();
   const groupName = (creator: AgencyRosterCreator) =>
     creator.group?.trim() || "Unassigned group";
 
-  for (const creator of preview?.creators ?? []) {
+  for (const creator of displayedCreators) {
     const group = groupName(creator);
     groups.set(group, (groups.get(group) ?? 0) + 1);
   }
@@ -214,7 +252,7 @@ export default function RosterDashboard() {
     (a, b) => a[0].localeCompare(b[0])
   );
 
-  for (const creator of preview?.creators ?? []) {
+  for (const creator of displayedCreators) {
     const manager =
       creator.managerIdentity || "Unassigned";
 
@@ -225,7 +263,7 @@ export default function RosterDashboard() {
   }
 
   const filteredCreators =
-    preview?.creators.filter((creator) => {
+    displayedCreators.filter((creator) => {
       const manager =
         creator.managerIdentity || "Unassigned";
 
@@ -271,7 +309,7 @@ export default function RosterDashboard() {
           id="roster-file"
           type="file"
           accept=".xlsx"
-          disabled={loading || importing}
+          disabled={reading || loading || importing}
           onChange={(event) =>
             selectFile(event.target.files?.[0] ?? null)
           }
@@ -291,7 +329,7 @@ export default function RosterDashboard() {
 
         <button
           type="button"
-          disabled={!file || loading || importing}
+          disabled={!file || reading || loading || importing}
           onClick={previewRoster}
           className="flex items-center gap-2 px-5 py-3 rounded-xl bg-primary font-bold disabled:opacity-40"
         >
@@ -330,7 +368,25 @@ export default function RosterDashboard() {
         </div>
       )}
 
+      {reading && <p role="status" className="text-white/60">Loading saved roster...</p>}
+      {readError && (
+        <div role="alert" className="rounded-xl border border-red-500/20 p-4 text-red-300">
+          {readError}
+          <button type="button" disabled={loading || importing || reading} className="ml-4 underline" onClick={() => {
+            setReading(true);
+            setReload((value) => value + 1);
+          }}>Retry</button>
+        </div>
+      )}
+      {!reading && !readError && !stored && !preview && (
+        <p className="text-white/60">No saved roster yet. Upload a Backstage export to begin.</p>
+      )}
       {preview && (
+        <button type="button" disabled={loading || importing} className="rounded-xl border border-white/20 px-4 py-2" onClick={() => selectFile(null)}>
+          Discard preview and return to saved roster
+        </button>
+      )}
+      {(preview || stored) && (
         <>
           <div
             role="status"
@@ -338,13 +394,13 @@ export default function RosterDashboard() {
           >
             <div className="flex items-center gap-2 text-green-400 font-bold">
               <CheckCircle2 className="w-5 h-5" />
-              {savedCount !== null ? "Roster saved successfully" : "Spreadsheet validated successfully"}
+              {preview ? "Spreadsheet validated successfully" : savedCount !== null ? "Roster saved successfully" : "Saved agency roster"}
             </div>
 
             <p className="mt-2 text-xs text-white/60">
               Exported:{" "}
               {new Date(
-                preview.exportedAt
+                preview?.exportedAt ?? stored?.exportedAt ?? ""
               ).toLocaleString("en-US", {
                 timeZone: "UTC",
               })}{" "}
@@ -352,19 +408,18 @@ export default function RosterDashboard() {
             </p>
 
             <p className="mt-1 text-xs text-white/60">
-              {savedCount !== null ? `${savedCount} creator records saved to the private roster.` : "Preview only. No roster records saved."}
+              {preview ? "Unsaved spreadsheet preview. The stored roster has not changed." : `Private saved roster. Last imported: ${new Date(stored!.importedAt).toLocaleString("en-US", { timeZone: "UTC" })} UTC.`}
             </p>
           </div>
 
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
             {[
-              ["Total creators", preview.creatorCount],
-              ["New records", preview.newCreatorCount],
-              ["Missing creators", preview.missingCreatorCount],
-              ["Unassigned", preview.unassignedCreatorCount],
-              ["Staff identities", preview.managerCount],
+              ["Total creators", displayedCreators.length],
+              ...(preview ? [["New records", preview.newCreatorCount], ["Missing creators", preview.missingCreatorCount]] : []),
+              ["Unassigned", displayedCreators.filter((creator) => !creator.managerIdentity).length],
+              ["Staff identities", new Set(displayedCreators.map((creator) => creator.managerIdentity).filter(Boolean)).size],
               ["Groups detected", groups.size],
-              ["Stored roster", savedCount ?? preview.existingCreatorCount],
+              ["Stored roster", preview?.existingCreatorCount ?? stored?.creatorCount ?? 0],
             ].map(([label, value]) => (
               <div
                 key={label}
@@ -381,13 +436,13 @@ export default function RosterDashboard() {
             ))}
           </div>
 
-          {!preview.isNewerExport && (
+          {preview && !preview.isNewerExport && (
             <p className="text-amber-400 text-sm">
               This export is not newer than the stored roster.
             </p>
           )}
 
-          {preview.missingCreatorCount > 0 && (
+          {preview && preview.missingCreatorCount > 0 && (
             <div className="rounded-xl border border-amber-500/20 bg-amber-500/10 p-4">
               <p className="font-bold text-amber-400">
                 Creators missing from this export
@@ -455,7 +510,7 @@ export default function RosterDashboard() {
               ))}
           </div>
 
-          {preview.warnings.length > 0 && (
+          {preview && preview.warnings.length > 0 && (
             <div className="rounded-xl border border-amber-500/20 bg-amber-500/10 p-4">
               <p className="font-bold text-amber-400">
                 Import warnings
@@ -604,7 +659,7 @@ export default function RosterDashboard() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-white/10 bg-white/5 p-4">
+          {preview && <div className="rounded-xl border border-white/10 bg-white/5 p-4">
             <button
               type="button"
               disabled={loading || importing || expired || savedCount !== null || !preview.canConfirm || !preview.previewToken || !preview.isNewerExport || preview.missingCreatorCount > 0}
@@ -623,7 +678,7 @@ export default function RosterDashboard() {
                 !preview.canConfirm || !preview.previewToken ? "Confirmation unavailable. Preview again." :
                 "Review the creator records and warnings before saving. Preview confirmation expires shortly."}
             </p>
-          </div>
+          </div>}
         </>
       )}
     </div>
