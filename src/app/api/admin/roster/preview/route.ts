@@ -27,12 +27,20 @@ export async function POST(request: NextRequest) {
       }, 401);
     }
 
-    const origin = request.headers.get("origin");
+const origin = request.headers.get("origin");
+const trustedOrigin = process.env.PTA_ADMIN_ORIGIN;
 
-    if (!origin || origin !== request.nextUrl.origin) {
-      return respond({
-        error: "Invalid request origin.",
-      }, 403);
+if (!trustedOrigin) {
+  return respond({
+    error: "Trusted admin origin is not configured.",
+  }, 503);
+}
+
+if (!origin || origin !== trustedOrigin) {
+  return respond({
+    error: "Invalid request origin.",
+  }, 403);
+}
     }
 
     const contentType =
