@@ -1,5 +1,5 @@
 import "server-only";
-
+import { inflateRawSync } from "node:zlib";
 import { MAX_ROSTER_FILE_BYTES } from "./types";
 
 const MAX_UNCOMPRESSED_BYTES = 25 * 1024 * 1024;
@@ -76,7 +76,7 @@ export function validateRosterUpload(
 
   let position = directoryOffset;
   let totalUncompressed = 0;
-
+  let actualTotal = 0;
   const names = new Set<string>();
 
   for (let index = 0; index < entries; index++) {
@@ -155,6 +155,98 @@ export function validateRosterUpload(
         "Spreadsheet exceeds expanded size limit."
       );
     }
+        if (
+      buffer.readUInt32LE(localOffset) !== 0x04034b50
+    ) {
+      throw new Error("Invalid local archive header.");
+    }
+
+    const localFlags =
+      buffer.readUInt16LE(localOffset + 6);
+
+    const localMethod =
+      buffer.readUInt16LE(localOffset + 8);
+
+    const localNameLength =
+      buffer.readUInt16LE(localOffset + 26);
+
+    const localExtraLength =
+      buffer.readUInt16LE(localOffset + 28);
+
+    const dataStart =
+      localOffset + 30 +
+      localNameLength +
+      localExtraLength;
+
+    const dataEnd = dataStart + compressed;
+
+    if (
+      localFlags !== flags ||
+      localMethod !== method ||
+      localNameLength !== nameLength ||
+      dataStart > directoryOffset ||
+      dataEnd > directoryOffset
+    ) {
+      throw new Error("Invalid archive data boundaries.");
+    }
+
+    const localName = buffer.subarray(
+      localOffset + 30,
+      localOffset + 30 + localNameLength
+    );
+
+    const centralName = buffer.subarray(
+      position + 46,
+      position + 46 + nameLength
+    );
+
+    if (!localName.equals(centralName)) {
+      throw new Error("Archive entry name mismatch.");
+    }
+
+    const remaining =
+      MAX_UNCOMPRESSED_BYTES - actualTotal;
+
+    const compressedData = buffer.subarray(
+      dataStart,
+      dataEnd
+    );
+
+    let actualSize: number;
+
+    if (method === 0) {
+      actualSize = compressedData.length;
+    } else {
+      try {
+        const expanded = inflateRawSync(
+          compressedData,
+          {
+            maxOutputLength: Math.max(
+              1,
+              Math.min(remaining, uncompressed)
+            ),
+          }
+        );
+
+        actualSize = expanded.length;
+      } catch {
+        throw new Error(
+          "Invalid or oversized compressed data."
+        );
+      }
+    }
+
+    if (
+      actualSize !== uncompressed ||
+      actualSize > remaining
+    ) {
+      throw new Error(
+        "Spreadsheet expanded size mismatch."
+      );
+    }
+
+    actualTotal += actualSize;
+
 
     position = next;
   }
