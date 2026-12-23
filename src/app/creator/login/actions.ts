@@ -70,7 +70,7 @@ async function findCreatorId(
 
 export async function loginCreatorAction(
   formData: FormData
-) {
+): Promise<{ success: boolean; error?: string }> {
   const username = formData.get("creatorId");
   const password = formData.get("password");
 
