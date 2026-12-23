@@ -17,7 +17,10 @@ interface CreatorPasswordReset {
   tokenHash: string;
   expiresAt: number;
 }
+export type CreatorAccessStatus = "active" | "suspended" | "removed";
+
 interface CreatorAccount {
+  accessStatus?: CreatorAccessStatus;
   creatorId: string;
   passwordHash: string;
   createdAt: number;
@@ -197,6 +200,7 @@ const account: CreatorAccount = {
   passwordHash: await hashPassword(password),
   createdAt: Date.now(),
   sessionVersion: 0,
+  accessStatus: "active",
 };
 
   const result = await redis.eval<
@@ -331,7 +335,7 @@ export async function loginCreator(
     accountKey
   );
 
-  if (!account || account.creatorId !== creatorId) {
+  if (!account || account.creatorId !== creatorId || !hasActiveAccess(account)) {
     return { success: false };
   }
 
@@ -385,6 +389,7 @@ export async function getCreatorSession(): Promise<
  if (
   !account ||
   account.creatorId !== session.creatorId ||
+  !hasActiveAccess(account) ||
   (account.sessionVersion ?? 0) !==
     (session.sessionVersion ?? 0) ||
   !(await isCreatorEligible(session.creatorId))
@@ -476,7 +481,8 @@ export async function createCreatorPasswordReset(
     if not raw then return 0 end
 
     local account = cjson.decode(raw)
-    if account.creatorId ~= ARGV[1] then return 0 end
+    if account.creatorId ~= ARGV[1] or
+       (account.accessStatus ~= nil and account.accessStatus ~= "active") then return 0 end
 
     redis.call("SET", KEYS[2], ARGV[2], "EX", ARGV[3])
     return 1
@@ -533,6 +539,7 @@ export async function validateCreatorPasswordReset(
   return (
     !!account &&
     account.creatorId === creatorId &&
+    hasActiveAccess(account) &&
     (await isCreatorEligible(creatorId))
   );
 }
@@ -586,6 +593,7 @@ export async function resetCreatorPassword(
 
     if reset.creatorId ~= ARGV[1] or
        account.creatorId ~= ARGV[1] or
+       (account.accessStatus ~= nil and account.accessStatus ~= "active") or
        reset.tokenHash ~= ARGV[2] or
        reset.expiresAt <= tonumber(ARGV[3]) then
       return 0
@@ -624,4 +632,54 @@ export async function resetCreatorPassword(
   }
 
   return { success: true };
+}
+
+
+function hasActiveAccess(account: CreatorAccount): boolean {
+  return account.accessStatus === undefined || account.accessStatus === "active";
+}
+
+// Server-only engine. Call exclusively through an authorized admin action.
+export async function setCreatorAccessStatus(
+  creatorId: string,
+  status: CreatorAccessStatus
+) {
+  if (!validCreatorId(creatorId) ||
+      !["active", "suspended", "removed"].includes(status)) {
+    throw new Error("Invalid access request.");
+  }
+  if (status === "active" && !(await isCreatorEligible(creatorId))) {
+    throw new Error("Creator is not eligible for access.");
+  }
+  const { redis, prefix } = getDatabase();
+  const id = encodeURIComponent(creatorId);
+  const result = await redis.eval<(string | number)[], number>(
+    `
+    local raw = redis.call("GET", KEYS[1])
+    if not raw then return 0 end
+    local account = cjson.decode(raw)
+    if account.creatorId ~= ARGV[1] then return 0 end
+    local current = account.accessStatus or "active"
+    if current ~= "active" and current ~= "suspended" and current ~= "removed" then return 0 end
+    if current == "removed" and ARGV[2] == "suspended" then return 0 end
+    local version = account.sessionVersion or 0
+    if type(version) ~= "number" or version < 0 or
+       version % 1 ~= 0 or version >= 9007199254740991 then return 0 end
+    account.accessStatus = ARGV[2]
+    account.sessionVersion = version + 1
+    account.accessChangedAt = tonumber(ARGV[3])
+    redis.call("SET", KEYS[1], cjson.encode(account))
+    redis.call("DEL", KEYS[2], KEYS[3], KEYS[4])
+    return 1
+    `,
+    [
+      `${prefix}:account:${id}`,
+      `${prefix}:password-reset:${id}`,
+      `${prefix}:invitation:${id}`,
+      `${prefix}:attempts:${id}`,
+    ],
+    [creatorId, status, Date.now()]
+  );
+  if (result !== 1) throw new Error("Unable to change creator access.");
+  return { success: true as const };
 }
