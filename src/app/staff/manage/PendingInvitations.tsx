@@ -58,12 +58,16 @@ export default function PendingInvitations() {
   useEffect(() => {
     void refresh();
 
+    const handleChanged = () => { void refresh(); };
+    window.addEventListener("pta:staff-invitations-changed", handleChanged);
+
     const timer = window.setInterval(() => {
       setNow(Date.now());
     }, 1000);
 
     return () => {
       window.clearInterval(timer);
+      window.removeEventListener("pta:staff-invitations-changed", handleChanged);
       requestRef.current++;
     };
   }, [refresh]);
@@ -99,6 +103,9 @@ export default function PendingInvitations() {
           : "Invitation is no longer pending."
       );
 
+      window.dispatchEvent(
+        new CustomEvent<string>("pta:staff-invitation-revoked", { detail: username })
+      );
       await refresh();
     } catch {
       setError("Unable to revoke invitation.");
