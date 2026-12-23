@@ -514,7 +514,7 @@ export async function getPendingStaffInvitations(
 ): Promise<PendingStaffInvitation[]> {
   const { redis, prefix } = getStaffDatabase();
 
-  const result = await redis.eval<string[], string>(
+  const result = await redis.eval<string[], unknown>(
     `
     if redis.call("GET", KEYS[1]) ~= ARGV[1] then
       return "UNAUTHORIZED"
@@ -603,8 +603,8 @@ export async function getPendingStaffInvitations(
     ]
   );
 
+
   if (
-    typeof result !== "string" ||
     result === "UNAUTHORIZED" ||
     result === "LIMIT_EXCEEDED"
   ) {
@@ -613,7 +613,11 @@ export async function getPendingStaffInvitations(
     );
   }
 
-  const pending = JSON.parse(result);
+  const pending =
+    typeof result === "string"
+      ? JSON.parse(result)
+      : result;
+
 
   if (!Array.isArray(pending)) {
     throw new Error(
