@@ -140,7 +140,7 @@ export async function saveAgencyRoster(
       return 1
     `,
     [key],
-    [serialized, snapshot.exportedAt]
+  [serialized, parsed.exportedAt]
   );
 
   if (result !== 1) {
