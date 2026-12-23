@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 
 import type { AgencyRosterCreator, AgencyRosterSnapshot } from "@/lib/roster/types";
-import { getRosterAccountStatusAction } from "@/app/admin/invitation-actions";
+import { approveRosterIdentityAction, getRosterAccountStatusAction } from "@/app/admin/invitation-actions";
 import { getAgencyRosterAction } from "@/app/admin/roster-actions";
 
 type ImportIssue = {
@@ -42,7 +42,9 @@ const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
 export default function RosterDashboard() {
   const [stored, setStored] = useState<AgencyRosterSnapshot | null>(null);
-  const [accountStatus, setAccountStatus] = useState<{ importId: string; statuses: Record<string, string> } | null>(null);
+  const [accountStatus, setAccountStatus] = useState<{ importId: string; statuses: Record<string, string>; candidates: Record<string, string | null> } | null>(null);
+  const [approving, setApproving] = useState(false);
+  const [approvalMessage, setApprovalMessage] = useState("");
   const [accountError, setAccountError] = useState(false);
   const [reading, setReading] = useState(true);
   const [readError, setReadError] = useState("");
@@ -101,7 +103,7 @@ export default function RosterDashboard() {
         setAccountError(true);
         return;
       }
-      setAccountStatus({ importId: result.rosterImportId, statuses: Object.fromEntries(result.statuses.map((item) => [item.tiktokCreatorId, item.status])) });
+      setAccountStatus({ importId: result.rosterImportId, statuses: Object.fromEntries(result.statuses.map((item) => [item.tiktokCreatorId, item.status])), candidates: Object.fromEntries(result.statuses.map(item => [item.tiktokCreatorId, item.candidateInternalId])) });
     }).catch(() => { if (active) setAccountError(true); });
     return () => { active = false; };
   }, [stored?.importId, reload]);
@@ -111,6 +113,23 @@ export default function RosterDashboard() {
     const timer = window.setTimeout(() => setExpired(true), 14 * 60 * 1000);
     return () => window.clearTimeout(timer);
   }, [preview]);
+
+  async function approveIdentity(creator: AgencyRosterCreator) {
+    if (!stored || preview || approving || busy.current || accountStatus?.importId !== stored.importId) return;
+    const status = accountStatus.statuses[creator.tiktokCreatorId];
+    const internalId = accountStatus.candidates[creator.tiktokCreatorId];
+    if (status === "Identity approved" || (status !== "Not linked" && !internalId)) return;
+    if (!window.confirm(internalId ? `Confirm you have verified @${creator.username} belongs to existing account ${internalId}. This permanently links the identities.` : `Confirm @${creator.username} has no existing account, including under an old username. Create a private identity?`)) return;
+    setApproving(true);
+    setApprovalMessage("");
+    try {
+      const result = await approveRosterIdentityAction({tiktokCreatorId: creator.tiktokCreatorId, rosterImportId: stored.importId, internalId: internalId ?? null});
+      setApprovalMessage(result.success ? "Identity approved." : result.error);
+      setAccountStatus(null);
+      setReload(n => n + 1);
+    } catch { setApprovalMessage("Unable to verify approval. Refresh before retrying."); }
+    finally { setApproving(false); }
+  }
 
   function selectFile(selected: File | null) {
     if (busy.current) return;
@@ -405,6 +424,7 @@ export default function RosterDashboard() {
           Discard preview and return to saved roster
         </button>
       )}
+      {approvalMessage && <p role="status" className="text-sm text-white/80">{approvalMessage}</p>}
       {(preview || stored) && (
         <>
           <div
@@ -640,6 +660,9 @@ export default function RosterDashboard() {
                         {preview ? "Save roster first" : accountError ? "Unavailable" :
                           accountStatus?.importId === stored?.importId && accountStatus ?
                             accountStatus.statuses[creator.tiktokCreatorId] ?? "Review required" : "Checking..."}
+                        {!preview && !accountError && accountStatus && accountStatus.importId === stored?.importId && accountStatus.statuses[creator.tiktokCreatorId] !== "Identity approved" && (accountStatus.statuses[creator.tiktokCreatorId] === "Not linked" || accountStatus.candidates[creator.tiktokCreatorId]) && (
+                          <button type="button" disabled={approving || importing || loading} onClick={() => void approveIdentity(creator)} className="block mt-2 rounded border border-white/20 px-2 py-1 text-xs hover:bg-white/10 disabled:opacity-50">{accountStatus.candidates[creator.tiktokCreatorId] ? "Verify link" : "Set up identity"}</button>
+                        )}
                       </td>
 
                       <td className="p-4">
