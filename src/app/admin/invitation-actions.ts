@@ -1,5 +1,7 @@
 "use server";
 
+import { redis } from "@/lib/redis";
+import { previewCreatorIdentityMatches } from "@/lib/creator-identity";
 import { checkSession } from "./actions";
 import {
   createCreatorInvitation,
@@ -94,5 +96,36 @@ export async function revokeCreatorInvitationAction(
       success: false as const,
       error: "Unable to revoke invitation.",
     };
+  }
+}
+
+// Read-only account status for owner review. Username matches are not authorization.
+export async function getRosterAccountStatusAction() {
+  await requireAdmin();
+  try {
+    const namespace = process.env.PTA_ANALYTICS_NAMESPACE;
+    if (namespace !== "development" && namespace !== "production") {
+      throw new Error("Invalid environment.");
+    }
+    const result = await previewCreatorIdentityMatches();
+    const prefix = `pta:creator-auth:v1:${namespace}`;
+    const statuses = await Promise.all(result.matches.map(async (match) => {
+      const base = { tiktokCreatorId: match.tiktokCreatorId };
+      if (match.status !== "candidate" || match.candidateInternalIds.length !== 1) {
+        return { ...base, status: match.status === "ambiguous" ? "Review required" : "Not linked" };
+      }
+      const id = match.candidateInternalIds[0];
+      const encoded = encodeURIComponent(id);
+      const [account, invitation] = await Promise.all([
+        redis.get<{ creatorId: string }>(`${prefix}:account:${encoded}`),
+        redis.get<{ creatorId: string; expiresAt: number }>(`${prefix}:invitation:${encoded}`),
+      ]);
+      const status = account?.creatorId === id ? "Activated match" :
+        invitation?.creatorId === id && invitation.expiresAt > Date.now() ? "Pending match" : "Review required";
+      return { ...base, status };
+    }));
+    return { success: true as const, rosterImportId: result.rosterImportId, statuses };
+  } catch {
+    return { success: false as const, error: "Unable to verify account status." };
   }
 }
