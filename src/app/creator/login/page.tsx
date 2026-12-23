@@ -90,7 +90,7 @@ export default function CreatorLoginPage() {
                   htmlFor="creatorId"
                   className="mb-2 block text-sm font-semibold text-gray-300"
                 >
-                  Creator ID
+                  TikTok Username
                 </label>
 
                 <input
@@ -103,7 +103,7 @@ export default function CreatorLoginPage() {
                   required
                   maxLength={200}
                   disabled={loading}
-                  placeholder="Enter your creator ID"
+                  placeholder="@yourusername"
                   className="w-full rounded-xl border border-white/10 bg-[#0d0f14] px-4 py-3 text-sm outline-none focus:border-[#ff365d]"
                 />
               </div>
