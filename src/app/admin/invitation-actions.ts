@@ -1,7 +1,7 @@
 "use server";
 
 import { redis } from "@/lib/redis";
-import { previewCreatorIdentityMatches } from "@/lib/creator-identity";
+import { approveCreatorIdentity, previewCreatorIdentityMatches } from "@/lib/creator-identity";
 import { checkSession } from "./actions";
 import {
   createCreatorInvitation,
@@ -110,7 +110,9 @@ export async function getRosterAccountStatusAction() {
     const result = await previewCreatorIdentityMatches();
     const prefix = `pta:creator-auth:v1:${namespace}`;
     const statuses = await Promise.all(result.matches.map(async (match) => {
-      const base = { tiktokCreatorId: match.tiktokCreatorId };
+      const base = { tiktokCreatorId: match.tiktokCreatorId, candidateInternalId: match.status === "candidate" ? match.candidateInternalIds[0] : null };
+      const linked = await redis.get<{internalId: string; tiktokCreatorId: string}>(`pta:creator-identity:v1:${namespace}:tiktok:${match.tiktokCreatorId}`);
+      if (linked) return { ...base, status: "Identity approved" };
       if (match.status !== "candidate" || match.candidateInternalIds.length !== 1) {
         return { ...base, status: match.status === "ambiguous" ? "Review required" : "Not linked" };
       }
@@ -127,5 +129,15 @@ export async function getRosterAccountStatusAction() {
     return { success: true as const, rosterImportId: result.rosterImportId, statuses };
   } catch {
     return { success: false as const, error: "Unable to verify account status." };
+  }
+}
+
+export async function approveRosterIdentityAction(input: {tiktokCreatorId: string; rosterImportId: string; internalId: string | null}) {
+  await requireAdmin();
+  try {
+    await approveCreatorIdentity(input);
+    return { success: true as const };
+  } catch {
+    return { success: false as const, error: "Approval failed. Refresh the roster and check for identity conflicts." };
   }
 }
