@@ -30,6 +30,13 @@ function getRosterKey(): string {
   return `pta:roster:v1:${namespace}:snapshot`;
 }
 
+export class RosterConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RosterConflictError";
+  }
+}
+
 // READ CURRENT PRIVATE ROSTER
 
 export async function getAgencyRoster():
@@ -47,7 +54,11 @@ export async function getAgencyRoster():
     snapshot.schemaVersion !== ROSTER_SCHEMA_VERSION ||
     !Array.isArray(snapshot.creators) ||
     snapshot.creatorCount !== snapshot.creators.length ||
-    snapshot.creators.length > MAX_ROSTER_ROWS
+    snapshot.creators.length > MAX_ROSTER_ROWS ||
+    typeof snapshot.importId !== "string" ||
+    !snapshot.importId ||
+    typeof snapshot.exportedAt !== "string" ||
+    !Number.isFinite(Date.parse(snapshot.exportedAt))
   ) {
     throw new Error("Invalid stored roster snapshot.");
   }
@@ -58,9 +69,20 @@ export async function getAgencyRoster():
 // SAVE VALIDATED ROSTER
 
 export async function saveAgencyRoster(
-  parsed: RosterParseResult
+  parsed: RosterParseResult,
+  expectedImportId: string | null
 ): Promise<AgencyRosterSnapshot> {
   const key = getRosterKey();
+
+  if (
+    expectedImportId !== null &&
+    (
+      typeof expectedImportId !== "string" ||
+      !/^[0-9a-f-]{36}$/i.test(expectedImportId)
+    )
+  ) {
+    throw new Error("Invalid expected roster identity.");
+  }
 
   if (
     parsed.schemaVersion !== ROSTER_SCHEMA_VERSION ||
@@ -80,6 +102,8 @@ export async function saveAgencyRoster(
   if (!Number.isFinite(exportTime)) {
     throw new Error("Invalid export timestamp.");
   }
+
+  const exportedAt = new Date(exportTime).toISOString();
 
   const ids = new Set<string>();
   const usernames = new Set<string>();
@@ -107,19 +131,22 @@ export async function saveAgencyRoster(
     schemaVersion: ROSTER_SCHEMA_VERSION,
     importId: randomUUID(),
     importedAt: new Date().toISOString(),
-    exportedAt: parsed.exportedAt,
+    exportedAt,
     creatorCount: parsed.creators.length,
     creators: parsed.creators,
   };
 
   const serialized = JSON.stringify(snapshot);
 
-  if (Buffer.byteLength(serialized, "utf8") > 5 * 1024 * 1024) {
+  if (
+    Buffer.byteLength(serialized, "utf8") >
+    5 * 1024 * 1024
+  ) {
     throw new Error("Roster snapshot exceeds storage limit.");
   }
 
   const result = await redis.eval<
-    [string, string],
+    [string, string, string],
     number
   >(
     `
@@ -128,10 +155,19 @@ export async function saveAgencyRoster(
       if current then
         local existing = cjson.decode(current)
 
+        if ARGV[3] == "" or
+           existing.importId ~= ARGV[3] then
+          return -1
+        end
+
         if existing.exportedAt and
            existing.exportedAt ~= cjson.null and
            existing.exportedAt >= ARGV[2] then
           return 0
+        end
+      else
+        if ARGV[3] ~= "" then
+          return -1
         end
       end
 
@@ -140,13 +176,27 @@ export async function saveAgencyRoster(
       return 1
     `,
     [key],
-  [serialized, parsed.exportedAt]
+    [
+      serialized,
+      exportedAt,
+      expectedImportId ?? "",
+    ]
   );
 
-  if (result !== 1) {
-    throw new Error(
+  if (result === -1) {
+    throw new RosterConflictError(
+      "The stored roster changed after preview. Please preview the spreadsheet again."
+    );
+  }
+
+  if (result === 0) {
+    throw new RosterConflictError(
       "This roster export is not newer than the stored roster."
     );
+  }
+
+  if (result !== 1) {
+    throw new Error("Unable to save the roster.");
   }
 
   return snapshot;
