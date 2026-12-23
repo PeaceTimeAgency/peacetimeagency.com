@@ -1,50 +1,98 @@
-import { NextResponse } from 'next/server';
-import type { NextRequest } from 'next/server';
 
-const SESSION_COOKIE_NAME = 'pta_creator_session';
-const ADMIN_SESSION_COOKIE = 'admin_session_pta';
+import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+
+const SESSION_COOKIE_NAME = "pta_creator_session";
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Strict Portal Lock (enabled by default unless explicitly unlocked)
-  const isPortalsLocked = process.env.HIDE_ADMIN_PORTAL === "true";
+  const namespace =
+    process.env.PTA_ANALYTICS_NAMESPACE;
 
-  const lockedPaths = ['/admin', '/creator-portal', '/creators', '/apply', '/cardform'];
-  const isTargetingPortal = lockedPaths.some(path => pathname.startsWith(path));
+  const isPortalsLocked =
+    process.env.HIDE_ADMIN_PORTAL === "true";
+
+  const lockedPaths = [
+    "/admin",
+    "/creator-portal",
+    "/creator",
+    "/staff",
+    "/creators",
+    "/apply",
+    "/cardform",
+  ];
+
+  const isTargetingPortal = lockedPaths.some(
+    (path) =>
+      pathname === path ||
+      pathname.startsWith(`${path}/`)
+  );
 
   if (isPortalsLocked && isTargetingPortal) {
-    // Redirect to home if portals are sealed off
     const url = request.nextUrl.clone();
-    url.pathname = '/';
+
+    url.pathname = "/";
+    url.search = "";
+
     return NextResponse.redirect(url);
   }
 
-  // Protect /creator-portal
-  if (pathname.startsWith('/creator-portal')) {
-    const session = request.cookies.get(SESSION_COOKIE_NAME);
-    
+  // Preserve existing legacy creator protection.
+  if (
+    pathname === "/creator-portal" ||
+    pathname.startsWith("/creator-portal/")
+  ) {
+    const session = request.cookies.get(
+      SESSION_COOKIE_NAME
+    );
+
     if (!session) {
-      // Redirect to creators page if not authenticated
       const url = request.nextUrl.clone();
-      url.pathname = '/creators';
+
+      url.pathname = "/creators";
+      url.search = "";
+
       return NextResponse.redirect(url);
     }
   }
 
-  // Protect /admin
-  if (pathname.startsWith('/admin') && pathname !== '/admin') { // Allow login check but protect routes
-     const session = request.cookies.get(ADMIN_SESSION_COOKIE);
-     if (!session) {
-        const url = request.nextUrl.clone();
-        url.pathname = '/admin'; // Redirect to login page
-        return NextResponse.redirect(url);
-     }
+  // Protect admin subpages using current cookies.
+  if (pathname.startsWith("/admin/")) {
+    const validNamespace =
+      namespace === "development" ||
+      namespace === "production";
+
+    const session = validNamespace
+      ? request.cookies.get(
+          `pta_admin_session_${namespace}`
+        )?.value
+      : undefined;
+
+    if (
+      !session ||
+      !/^[a-f0-9]{64}$/.test(session)
+    ) {
+      const url = request.nextUrl.clone();
+
+      url.pathname = "/admin";
+      url.search = "";
+
+      return NextResponse.redirect(url);
+    }
   }
 
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ['/creator-portal/:path*', '/admin/:path*', '/creators/:path*', '/apply/:path*', '/cardform/:path*'],
+  matcher: [
+    "/creator-portal/:path*",
+    "/creator/:path*",
+    "/staff/:path*",
+    "/admin/:path*",
+    "/creators/:path*",
+    "/apply/:path*",
+    "/cardform/:path*",
+  ],
 };
