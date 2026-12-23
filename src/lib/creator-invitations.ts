@@ -1,3 +1,4 @@
+import { isCreatorEligible } from "@/lib/creator-identity";
 import { Redis } from "@upstash/redis";
 import { randomBytes, createHash } from "node:crypto";
 
@@ -47,50 +48,13 @@ export interface CreatorInvitation {
   expiresAt: number;
 }
 
-async function verifyCreatorExists(
-  redis: Redis,
-  creatorId: string
-) {
-  validateCreatorId(creatorId);
-
-  const registry = await redis.get<string[]>(
-    "pta:creators_registry"
-  );
-
-  if (Array.isArray(registry) && registry.length > 0) {
-    if (!registry.includes(creatorId)) {
-      throw new Error("Creator not found.");
-    }
-
-    const creator = await redis.get<{ id: string }>(
-      `pta:creator:${creatorId}`
-    );
-
-    if (!creator || creator.id !== creatorId) {
-      throw new Error("Creator not found.");
-    }
-
-    return;
-  }
-
-  const legacy = await redis.get<{ id: string }[]>(
-    "pta:creators_list"
-  );
-
-  if (
-    !Array.isArray(legacy) ||
-    !legacy.some((creator) => creator.id === creatorId)
-  ) {
-    throw new Error("Creator not found.");
-  }
-}
-
 export async function createCreatorInvitation(
   creatorId: string
 ) {
   const { redis, prefix } = getDatabase();
 
-  await verifyCreatorExists(redis, creatorId);
+  validateCreatorId(creatorId);
+  if (!(await isCreatorEligible(creatorId))) throw new Error("Creator not found.");
 
   const encodedId = encodeURIComponent(creatorId);
   const accountKey = `${prefix}:account:${encodedId}`;
