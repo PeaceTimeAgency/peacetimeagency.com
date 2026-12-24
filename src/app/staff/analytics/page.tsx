@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { getStaffSession } from "@/lib/staff/auth";
 import { getStaffAnalyticsDirectory } from "@/lib/staff/analytics";
+import CreatorDirectory from "./CreatorDirectory";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -53,6 +54,21 @@ export default async function StaffAnalyticsPage() {
             Monitor creator performance across your
             authorized management groups.
           </p>
+
+          {directory && (
+            <p className="mt-3 text-xs text-foreground-muted">
+              Roster last imported:{" "}
+              {new Date(directory.importedAt).toLocaleString(
+                "en-US",
+                {
+                  timeZone: "America/Chicago",
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                }
+              )}{" "}
+              CT
+            </p>
+          )}
         </header>
 
         {!directory ? (
@@ -67,19 +83,7 @@ export default async function StaffAnalyticsPage() {
             </p>
           </section>
         ) : (
-          <section className="rounded-2xl border border-border bg-background p-6">
-            <p className="text-sm text-foreground-muted">
-              Managed Creators
-            </p>
-
-            <p className="mt-2 text-4xl font-black text-primary">
-              {directory.creatorCount.toLocaleString("en-US")}
-            </p>
-
-            <p className="mt-4 text-sm text-foreground-muted">
-              Your authorized analytics directory is ready.
-            </p>
-          </section>
+          <CreatorDirectory creators={directory.creators} />
         )}
 
       </div>
