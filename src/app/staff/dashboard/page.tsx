@@ -116,6 +116,15 @@ const creators = (roster?.creators ?? []).filter(
 
 
 <div className="flex flex-wrap items-center gap-3">
+  
+<Link
+  href="/staff/analytics"
+  prefetch={false}
+  className="rounded-xl border border-primary/30 bg-primary/10 px-5 py-3 text-sm font-semibold text-primary transition-colors hover:bg-primary/20"
+>
+  Creator Analytics
+</Link>
+
   {staff.role === "owner" && (
     <Link
       href="/staff/manage"
