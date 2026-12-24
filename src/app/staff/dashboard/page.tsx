@@ -6,7 +6,10 @@ import {
   logoutStaff,
 } from "@/lib/staff/auth";
 import { getAgencyRoster } from "@/lib/roster/db";
-
+import {
+  hasAgencyWideAccess,
+  canAccessManagementGroup,
+} from "@/lib/staff/permissions";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -32,9 +35,7 @@ export default async function StaffDashboardPage() {
     redirect("/staff/login");
   }
 
-  const agencyWide =
-    staff.role === "owner" ||
-    staff.role === "general_manager";
+const agencyWide = hasAgencyWideAccess(staff);
 
   let roster: Awaited<
     ReturnType<typeof getAgencyRoster>
@@ -47,17 +48,14 @@ export default async function StaffDashboardPage() {
   } catch {
     rosterError = true;
   }
+const creators = (roster?.creators ?? []).filter(
+  (creator) =>
+    canAccessManagementGroup(
+      staff,
+      creator.group ?? ""
+    )
+);
 
-  const creators = (roster?.creators ?? []).filter(
-    (creator) =>
-      agencyWide ||
-      (
-        typeof creator.group === "string" &&
-        staff.managementGroups.includes(
-          creator.group
-        )
-      )
-  );
 
   const groups = new Set(
     creators
