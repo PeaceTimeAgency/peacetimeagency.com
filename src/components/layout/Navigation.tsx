@@ -7,6 +7,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { motion, AnimatePresence } from "framer-motion";
 import { usePathname } from "next/navigation";
 import { getCreatorNavigationSessionAction } from "@/app/creator/session-actions";
+import { getStaffNavigationSessionAction } from "@/app/staff/session-actions";
 
 const NAV_LINKS = [
   { name: "PTA Music", href: "/music" },
@@ -42,6 +43,7 @@ export function Navigation() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
+  const [staffSignedIn, setStaffSignedIn] = useState(false);
 
   const pathname = usePathname();
   const isCardForm = pathname === "/cardform";
@@ -59,10 +61,19 @@ export function Navigation() {
     async function fetchSession() {
       const current = ++request;
       try {
-        const valid = await getCreatorNavigationSessionAction();
-        if (active && current === request) setSignedIn(valid);
+        const [creator, staff] = await Promise.allSettled([
+          getCreatorNavigationSessionAction(),
+          getStaffNavigationSessionAction(),
+        ]);
+        if (active && current === request) {
+          setSignedIn(creator.status === "fulfilled" && creator.value);
+          setStaffSignedIn(staff.status === "fulfilled" && staff.value.signedIn);
+        }
       } catch {
-        if (active && current === request) setSignedIn(false);
+        if (active && current === request) {
+          setSignedIn(false);
+          setStaffSignedIn(false);
+        }
       }
     }
     void fetchSession();
@@ -74,7 +85,7 @@ export function Navigation() {
   }, [pathname]);
 
   const portalHref = signedIn ? "/creator/dashboard" : "/creator/login";
-  const portalLabel = signedIn ? "My Dashboard" : "Creator Login";
+  const portalLabel = signedIn ? (staffSignedIn ? "Creator Dashboard" : "My Dashboard") : "Creator Login";
 
   return (
     <>
@@ -174,6 +185,15 @@ export function Navigation() {
                   {portalLabel}
                 </Link>
 
+                {staffSignedIn ? (
+                  <Link
+                    href="/staff/dashboard"
+                    prefetch={false}
+                    className="hidden 2xl:inline-flex h-9 items-center whitespace-nowrap rounded-lg border border-primary/40 bg-primary/10 px-3 text-sm font-semibold text-white hover:bg-primary/20"
+                  >
+                    Staff Dashboard
+                  </Link>
+                ) : (
                 <Link
                   href="https://www.tiktok.com/t/ZMBaXxSD2/"
                   target="_blank"
@@ -187,6 +207,8 @@ export function Navigation() {
                     Join the Roster
                   </Button>
                 </Link>
+
+                )}
 
                 {/* Mobile Menu Button */}
                 <button
@@ -293,6 +315,16 @@ export function Navigation() {
                   >
                     {portalLabel}
                   </Link>
+                  {staffSignedIn && (
+                    <Link
+                      href="/staff/dashboard"
+                      prefetch={false}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="mt-2 block rounded-lg border border-primary/40 bg-primary/10 px-4 py-3 text-sm font-bold text-white hover:bg-primary/20"
+                    >
+                      Staff Dashboard
+                    </Link>
+                  )}
                 </div>
 
                 <div className="pt-2 pb-1 border-t border-white/[0.06] mt-2">
