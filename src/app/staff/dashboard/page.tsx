@@ -135,6 +135,16 @@ const creators = (roster?.creators ?? []).filter(
     </Link>
   )}
 
+{staff.role === "owner" && (
+  <Link
+    href="/staff/identities"
+    prefetch={false}
+    className="rounded-xl border border-primary/30 bg-primary/10 px-5 py-3 text-sm font-semibold text-primary transition-colors hover:bg-primary/20"
+  >
+    Creator Identity Management
+  </Link>
+)}
+
   <form action={signOut}>
     <button
       type="submit"
