@@ -133,6 +133,14 @@ const creators = (roster?.creators ?? []).filter(
   Coaching Availability
 </Link>
 
+<Link
+  href="/staff/coaching"
+  prefetch={false}
+  className="rounded-xl border border-primary/30 bg-primary/10 px-4 py-2.5 text-sm font-semibold text-primary transition-colors hover:bg-primary/20"
+>
+  Coaching Calendar
+</Link>
+
   {staff.role === "owner" && (
     <Link
       href="/staff/manage"
