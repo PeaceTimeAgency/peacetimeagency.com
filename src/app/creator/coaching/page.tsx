@@ -4,6 +4,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import CoachingBooking from "./CoachingBooking";
 
+import AppointmentHistory from "./AppointmentHistory";
+
+import {
+  getMyCoachingAppointments,
+} from "@/lib/coaching/creator-appointments";
+
 import {
   getCreatorSession,
 } from "@/lib/creator-auth";
@@ -23,11 +29,18 @@ export const metadata: Metadata = {
 export default async function CreatorCoachingPage() {
   const session = await getCreatorSession();
 
+
   if (!session) {
     redirect("/creator/login");
   }
 
+  const appointmentHistory =
+    await getMyCoachingAppointments().catch(
+      () => null
+    );
+
   return (
+
     <main className="min-h-screen bg-[#08090e] px-4 pb-20 pt-36 text-white sm:px-6">
       <div className="mx-auto max-w-6xl">
 
@@ -121,23 +134,37 @@ export default async function CreatorCoachingPage() {
 
           <section className="rounded-2xl border border-white/10 bg-[#11141d] p-6">
 
+
             <h2 className="text-xl font-semibold">
-              Upcoming Appointments
+              Your Appointments
             </h2>
 
             <p className="mt-2 text-sm text-gray-400">
-              Keep track of your scheduled
-              coaching sessions.
+              Keep track of your upcoming
+              and previous coaching sessions.
             </p>
 
-            <div className="mt-6 rounded-xl border border-dashed border-white/10 p-6 text-center">
+            <div className="mt-5">
+              {appointmentHistory ? (
+                <AppointmentHistory
+                  appointments={appointmentHistory}
+                />
+              ) : (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-red-500/20 bg-red-500/5 p-4"
+                >
+                  <p className="text-sm text-red-300">
+                    Unable to load your appointments.
+                  </p>
 
-              <p className="text-sm text-gray-500">
-                Appointment history is
-                currently being prepared.
-              </p>
-
+                  <p className="mt-2 text-xs text-gray-400">
+                    Refresh this page to try again.
+                  </p>
+                </div>
+              )}
             </div>
+
 
           </section>
 
