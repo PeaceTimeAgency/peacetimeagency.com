@@ -2,6 +2,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import CoachingBooking from "./CoachingBooking";
 
 import {
   getCreatorSession,
@@ -110,18 +111,11 @@ export default async function CreatorCoachingPage() {
               with your schedule.
             </p>
 
-            <div className="mt-6 rounded-xl border border-dashed border-white/10 p-8 text-center">
+         
+          <div className="mt-6">
+            <CoachingBooking />
+          </div>
 
-              <p className="font-medium text-gray-300">
-                Appointment scheduling
-              </p>
-
-              <p className="mt-2 text-sm text-gray-500">
-                The booking interface is
-                currently being prepared.
-              </p>
-
-            </div>
 
           </section>
 
