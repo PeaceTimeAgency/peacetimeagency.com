@@ -51,7 +51,7 @@ export async function enforceImportRateLimit(
   const globalLimit =
     operation === "preview" ? 60 : 30;
 
-  const result = await redis.eval<string[], number>(
+ const result = await redis.eval<number[], number>(
     `
       local staff = redis.call("INCR", KEYS[1])
       if staff == 1 or redis.call("TTL", KEYS[1]) < 0 then
@@ -129,7 +129,7 @@ export async function consumeImportPreviewToken(
   const key =
     `${prefix}:analytics-import:preview:${digest(token)}`;
 
-  const result = await redis.eval<number[], number>(
+  const result = await redis.eval<string[], number>(
     `
       local stored = redis.call("GET", KEYS[1])
 
