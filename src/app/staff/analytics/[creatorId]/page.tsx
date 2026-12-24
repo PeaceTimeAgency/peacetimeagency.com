@@ -6,7 +6,7 @@ import { notFound, redirect } from "next/navigation";
 import { getStaffSession } from "@/lib/staff/auth";
 import { getStaffCreatorAnalytics } from "@/lib/staff/analytics";
 import { getCurrentAnalyticsMonth } from "@/lib/analytics/summary";
-
+import SessionPerformance from "./SessionPerformance";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -365,6 +365,13 @@ export default async function StaffCreatorAnalyticsPage({
             </>
           )}
         </section>
+
+        {status === "available" && (
+          <SessionPerformance
+            key={`${creatorId}:${month}`}
+            sessions={data.monthlySessions}
+          />
+        )}
 
         <footer className="rounded-xl border border-border p-5 text-xs leading-relaxed text-foreground-muted">
           Analytics reflect manually imported TikTok
