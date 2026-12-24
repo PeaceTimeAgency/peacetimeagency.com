@@ -4,7 +4,7 @@ import type { LiveSession } from "./types";
 
 const ANALYTICS_PREFIX = "pta:analytics:v1";
 
-function getAnalyticsRedis(): Redis {
+export function getAnalyticsRedis(): Redis {
   const url = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
   const environment = process.env.PTA_ANALYTICS_NAMESPACE;
@@ -27,7 +27,7 @@ function getAnalyticsRedis(): Redis {
   return new Redis({ url, token });
 }
 
-function getCreatorKey(creatorId: string): string {
+export function getCreatorKey(creatorId: string): string {
   if (!creatorId.trim()) {
     throw new Error("Creator ID is required.");
   }
