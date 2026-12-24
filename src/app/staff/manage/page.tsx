@@ -9,6 +9,7 @@ import InviteStaff from "./InviteStaff";
 
 import PendingInvitations from "./PendingInvitations";
 import StaffAccessControls from "./StaffAccessControls";
+import StaffRecoveryControls from "./StaffRecoveryControls";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -204,13 +205,23 @@ export default async function StaffManagementPage() {
                       {STATUS_LABELS[account.accessStatus]}
   </span>
 
-  <StaffAccessControls
-    key={`${account.id}:${account.accessStatus}:${account.updatedAt}`}
-    id={account.id}
-    displayName={account.displayName}
-    role={account.role}
-    accessStatus={account.accessStatus}
-  />
+
+<StaffAccessControls
+  key={`${account.id}:${account.accessStatus}:${account.updatedAt}`}
+  id={account.id}
+  displayName={account.displayName}
+  role={account.role}
+  accessStatus={account.accessStatus}
+/>
+
+<StaffRecoveryControls
+  key={`recovery:${account.id}:${account.accessStatus}:${account.updatedAt}`}
+  id={account.id}
+  displayName={account.displayName}
+  role={account.role}
+  accessStatus={account.accessStatus}
+/>
+
 </div>
               </div>
             ))}
