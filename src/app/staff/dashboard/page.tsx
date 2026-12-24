@@ -125,6 +125,14 @@ const creators = (roster?.creators ?? []).filter(
   Creator Analytics
 </Link>
 
+<Link
+  href="/staff/coaching/availability"
+  prefetch={false}
+  className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-white/10"
+>
+  Coaching Availability
+</Link>
+
   {staff.role === "owner" && (
     <Link
       href="/staff/manage"
