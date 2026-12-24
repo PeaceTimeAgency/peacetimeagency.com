@@ -1,14 +1,16 @@
 
 import type { StaffAccount } from "./types";
 
+type StaffPermissionAccount = Pick<StaffAccount, "role" | "accessStatus" | "managementGroups">;
+
 export function hasActiveStaffAccess(
-  account: StaffAccount
+  account: StaffPermissionAccount
 ): boolean {
   return account.accessStatus === "active";
 }
 
 export function isOwner(
-  account: StaffAccount
+  account: StaffPermissionAccount
 ): boolean {
   return (
     hasActiveStaffAccess(account) &&
@@ -17,7 +19,7 @@ export function isOwner(
 }
 
 export function hasAgencyWideAccess(
-  account: StaffAccount
+  account: StaffPermissionAccount
 ): boolean {
   return (
     hasActiveStaffAccess(account) &&
@@ -29,7 +31,7 @@ export function hasAgencyWideAccess(
 }
 
 export function canAccessManagementGroup(
-  account: StaffAccount,
+  account: StaffPermissionAccount,
   group: string
 ): boolean {
   if (!hasActiveStaffAccess(account)) {
@@ -52,13 +54,13 @@ export function canAccessManagementGroup(
 }
 
 export function canManageStaff(
-  account: StaffAccount
+  account: StaffPermissionAccount
 ): boolean {
   return isOwner(account);
 }
 
 export function canAccessBusinessFinances(
-  account: StaffAccount
+  account: StaffPermissionAccount
 ): boolean {
   return isOwner(account);
 }
