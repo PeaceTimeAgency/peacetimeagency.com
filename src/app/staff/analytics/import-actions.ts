@@ -5,6 +5,9 @@ import { authorizeStaffAnalyticsImport } from "@/lib/staff/analytics-import";
 import { parseTikTokAnalytics } from "@/lib/analytics/parser";
 import { getLiveSessions } from "@/lib/analytics/db";
 import { DEFAULT_ANALYTICS_TIMEZONE } from "@/lib/analytics/types";
+import { consumeImportPreviewToken } from "@/lib/staff/import-security";
+import { saveStaffAnalytics } from "@/lib/staff/analytics-save";
+import { revalidatePath } from "next/cache";
 import {
   enforceImportRateLimit,
   createImportPreviewToken,
@@ -121,5 +124,77 @@ export async function previewStaffAnalyticsImportAction(
       impressions: session.impressions,
       viewers: session.viewers,
     })),
+  };
+}
+
+export async function confirmStaffAnalyticsImportAction(
+  tiktokCreatorId: string,
+  rawText: string,
+  timeZone: string,
+  previewToken: string
+) {
+  const target =
+    await authorizeStaffAnalyticsImport(
+      tiktokCreatorId
+    );
+
+  await enforceImportRateLimit(
+    target.staffId,
+    "confirm"
+  );
+
+  validateImport(rawText, timeZone);
+
+  const result = parseTikTokAnalytics(
+    rawText,
+    target.internalId,
+    timeZone
+  );
+
+  if (result.errors.length > 0) {
+    throw new Error(
+      "Resolve import errors before saving."
+    );
+  }
+
+  if (
+    result.sessions.length === 0 ||
+    result.sessions.length > 1000
+  ) {
+    throw new Error(
+      "Import must contain 1 to 1,000 valid sessions."
+    );
+  }
+
+  await consumeImportPreviewToken(
+    previewToken,
+    {
+      staffId: target.staffId,
+      tiktokCreatorId: target.tiktokCreatorId,
+      internalId: target.internalId,
+      rosterImportId: target.rosterImportId,
+      rawText,
+      timeZone,
+    }
+  );
+
+  const saved = await saveStaffAnalytics(
+    target,
+    result.sessions
+  );
+
+  revalidatePath(
+    `/staff/analytics/${target.tiktokCreatorId}`
+  );
+
+  revalidatePath("/creator/dashboard");
+
+  return {
+    success: true as const,
+    importId: saved.importId,
+    inserted: saved.inserted,
+    duplicates:
+      saved.duplicates + result.duplicateCount,
+    username: target.username,
   };
 }
