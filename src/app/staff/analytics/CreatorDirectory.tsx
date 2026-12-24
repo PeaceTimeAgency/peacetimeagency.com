@@ -2,7 +2,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-
+import Link from "next/link";
 type Creator = {
   tiktokCreatorId: string;
   username: string;
@@ -217,9 +217,20 @@ export default function CreatorDirectory({
                 key={creator.tiktokCreatorId}
                 className="border-b border-border last:border-0 hover:bg-foreground/[0.03]"
               >
-                <td className="p-4 font-semibold">
-                  @{creator.username}
-                </td>
+                
+<td className="p-4 font-semibold">
+  <Link
+    href={`/staff/analytics/${encodeURIComponent(creator.tiktokCreatorId)}`}
+    prefetch={false}
+    className="text-primary hover:underline"
+  >
+    @{creator.username}
+    <span className="ml-2 text-xs opacity-60">
+      ↗
+    </span>
+  </Link>
+</td>
+
 
                 <td className="p-4">
                   {creator.group ?? "Unassigned"}
