@@ -2,7 +2,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-
+import AnalyticsImport from "./AnalyticsImport";
 import { getStaffSession } from "@/lib/staff/auth";
 import { getStaffCreatorAnalytics } from "@/lib/staff/analytics";
 import { getCurrentAnalyticsMonth } from "@/lib/analytics/summary";
@@ -201,6 +201,16 @@ export default async function StaffCreatorAnalyticsPage({
             />
           </div>
         </section>
+
+        
+{status !== "identity_required" && (
+  <AnalyticsImport
+    key={creatorId}
+    creatorId={creatorId}
+    username={creator.username}
+  />
+)}
+
 
         <section className="space-y-5">
 
