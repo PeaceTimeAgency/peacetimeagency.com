@@ -245,3 +245,46 @@ export async function resolveCreatorLoginHandle(handle: string): Promise<string 
   }
   return candidates.size === 1 ? [...candidates][0] : null;
 }
+
+export async function getApprovedIdentityByTikTokId(
+  tiktokCreatorId: string
+): Promise<ApprovedCreatorIdentity | null> {
+  if (
+    typeof tiktokCreatorId !== "string" ||
+    !/^[0-9]{1,30}$/.test(tiktokCreatorId)
+  ) {
+    throw new Error("Invalid TikTok creator ID.");
+  }
+
+  const prefix = identityPrefix();
+
+  const link = await redis.get<ApprovedCreatorIdentity>(
+    `${prefix}:tiktok:${tiktokCreatorId}`
+  );
+
+  if (link === null) {
+    return null;
+  }
+
+  if (
+    link.tiktokCreatorId !== tiktokCreatorId ||
+    typeof link.internalId !== "string" ||
+    !link.internalId.trim() ||
+    link.internalId.length > 200
+  ) {
+    throw new Error("Invalid creator identity mapping.");
+  }
+
+  const verified = await getApprovedIdentityByInternalId(
+    link.internalId
+  );
+
+  if (
+    !verified ||
+    verified.tiktokCreatorId !== tiktokCreatorId
+  ) {
+    throw new Error("Conflicting creator identity mapping.");
+  }
+
+  return verified;
+}
