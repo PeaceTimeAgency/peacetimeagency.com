@@ -8,6 +8,7 @@ import { getStaffCreatorAnalytics } from "@/lib/staff/analytics";
 import { getCurrentAnalyticsMonth } from "@/lib/analytics/summary";
 import SessionPerformance from "./SessionPerformance";
 import PerformanceTrends from "./PerformanceTrends";
+import AudiencePerformance from "@/components/analytics/AudiencePerformance";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -370,6 +371,8 @@ export default async function StaffCreatorAnalyticsPage({
         
         {status === "available" && (
           <>
+             {summary && <AudiencePerformance summary={summary} />}
+            
             <PerformanceTrends
               key={`trends:${creatorId}:${month}`}
               sessions={data.monthlySessions}
