@@ -1,5 +1,6 @@
 
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
   getStaffSession,
@@ -113,14 +114,28 @@ const creators = (roster?.creators ?? []).filter(
             </div>
           </div>
 
-          <form action={signOut}>
-            <button
-              type="submit"
-              className="rounded-xl border border-white/10 bg-white/5 px-5 py-3 text-sm font-medium transition-colors hover:bg-white/10"
-            >
-              Sign Out
-            </button>
-          </form>
+
+<div className="flex flex-wrap items-center gap-3">
+  {staff.role === "owner" && (
+    <Link
+      href="/staff/manage"
+      prefetch={false}
+      className="rounded-xl border border-primary/30 bg-primary/10 px-5 py-3 text-sm font-semibold text-primary transition-colors hover:bg-primary/20"
+    >
+      Staff Management
+    </Link>
+  )}
+
+  <form action={signOut}>
+    <button
+      type="submit"
+      className="rounded-xl border border-white/10 bg-white/5 px-5 py-3 text-sm font-medium transition-colors hover:bg-white/10"
+    >
+      Sign Out
+    </button>
+  </form>
+</div>
+
         </header>
 
         {!agencyWide && (
