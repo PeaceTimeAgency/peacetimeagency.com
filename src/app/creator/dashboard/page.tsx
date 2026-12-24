@@ -1,4 +1,4 @@
-
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import {
   getCreatorSession,
@@ -17,6 +17,15 @@ import {
   DEFAULT_ANALYTICS_TIMEZONE,
 } from "@/lib/analytics/types";
 
+import AudiencePerformance from "@/components/analytics/AudiencePerformance";
+import PerformanceTrends from "@/app/staff/analytics/[creatorId]/PerformanceTrends";
+import SessionPerformance from "@/app/staff/analytics/[creatorId]/SessionPerformance";
+
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+  referrer: "no-referrer",
+};
+
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -31,7 +40,9 @@ function formatDuration(seconds: number): string {
   return `${minutes}m ${remaining}s`;
 }
 
-export default async function CreatorDashboard() {
+export default async function CreatorDashboard({ searchParams }: {
+  searchParams: Promise<{ month?: string | string[] }>;
+}) {
   const session = await getCreatorSession();
 
   if (!session) {
@@ -59,7 +70,20 @@ export default async function CreatorDashboard() {
     // Profile lookup failure must not expose another creator's data.
   }
 
-  const month = getCurrentAnalyticsMonth();
+  const currentMonth = getCurrentAnalyticsMonth();
+  const query = await searchParams;
+  const month = typeof query.month === "string" &&
+    /^\d{4}-(0[1-9]|1[0-2])$/.test(query.month) &&
+    query.month >= "2000-01" && query.month <= currentMonth
+    ? query.month : currentMonth;
+  const months = Array.from({ length: 24 }, (_, i) => {
+    const [year, number] = currentMonth.split("-").map(Number);
+    return new Date(Date.UTC(year, number - 1 - i, 1)).toISOString().slice(0, 7);
+  });
+  if (!months.includes(month)) months.push(month);
+  const monthFormatter = new Intl.DateTimeFormat("en-US", {
+    month: "long", year: "numeric", timeZone: "UTC",
+  });
 
   const monthLabel = new Intl.DateTimeFormat("en-US", {
     month: "long",
@@ -67,6 +91,9 @@ export default async function CreatorDashboard() {
     timeZone: "UTC",
   }).format(new Date(`${month}-01T00:00:00Z`));
 
+  type Session = Awaited<ReturnType<typeof getLiveSessions>>[number];
+  type DisplaySession = Pick<Session, "startTime" | "durationSeconds" | "diamonds" | "multiGuestDiamonds" | "impressions" | "viewers" | "peakConcurrentViewers" | "averageConcurrentViewers" | "averageWatchSeconds" | "newFollowers" | "gifts" | "gifters" | "commenters">;
+  let monthlySessions: DisplaySession[] = [];
   let summary: MonthlyAnalyticsSummary | null = null;
   let analyticsUnavailable = false;
   let lastUpdated: string | null = null;
@@ -91,6 +118,19 @@ export default async function CreatorDashboard() {
       DEFAULT_ANALYTICS_TIMEZONE
     );
 
+    const formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone: DEFAULT_ANALYTICS_TIMEZONE, year: "numeric", month: "2-digit",
+    });
+    const seen = new Set<string>();
+    monthlySessions = sessions.filter(record => {
+      const parts = formatter.formatToParts(new Date(record.startTime));
+      const year = parts.find(part => part.type === "year")?.value;
+      const number = parts.find(part => part.type === "month")?.value;
+      if (`${year}-${number}` !== month || seen.has(record.id)) return false;
+      seen.add(record.id);
+      return true;
+    }).map(({ startTime, durationSeconds, diamonds, multiGuestDiamonds, impressions, viewers, peakConcurrentViewers, averageConcurrentViewers, averageWatchSeconds, newFollowers, gifts, gifters, commenters }) => ({ startTime, durationSeconds, diamonds, multiGuestDiamonds, impressions, viewers, peakConcurrentViewers, averageConcurrentViewers, averageWatchSeconds, newFollowers, gifts, gifters, commenters }));
+
     const importTimes = sessions
       .map((record) => Date.parse(record.importedAt))
       .filter((value) => Number.isFinite(value));
@@ -105,6 +145,7 @@ export default async function CreatorDashboard() {
   } catch {
     analyticsUnavailable = true;
     summary = null;
+    monthlySessions = [];
   }
 
   const hasData =
@@ -247,6 +288,12 @@ export default async function CreatorDashboard() {
             </p>
           </div>
 
+          <form method="get" action="/creator/dashboard" className="flex flex-wrap items-center gap-2">
+            <select name="month" aria-label="Reporting month" defaultValue={month} className="rounded-xl border border-white/10 bg-[#0d0f14] px-3 py-2 text-sm">
+              {months.map(item => <option key={item} value={item}>{monthFormatter.format(new Date(`${item}-01T00:00:00Z`))}</option>)}
+            </select>
+            <button type="submit" className="rounded-xl bg-[#ff365e] px-4 py-2 text-sm font-bold text-white">View Month</button>
+          </form>
           <div className="text-left sm:text-right">
             <p className="text-xs text-gray-400">
               {summary
@@ -359,13 +406,21 @@ export default async function CreatorDashboard() {
           )}
         </div>
 
+        {summary && hasData && (
+          <>
+            <AudiencePerformance summary={summary} />
+            <PerformanceTrends key={`trends:${month}`} sessions={monthlySessions} />
+            <SessionPerformance key={`sessions:${month}`} sessions={monthlySessions} />
+          </>
+        )}
+
         <div className="rounded-2xl border border-[#ff365e]/20 bg-[#141720] p-8">
           <h2 className="text-xl font-bold">
-            Monthly Bonus Progress
+            Monthly Bonus Progress (Current Month)
           </h2>
 
           <p className="text-sm text-gray-400 mt-2">
-            Official qualifying activity has not yet
+            For {monthFormatter.format(new Date(`${currentMonth}-01T00:00:00Z`))}. Official qualifying activity has not yet
             been connected to your dashboard.
           </p>
 
