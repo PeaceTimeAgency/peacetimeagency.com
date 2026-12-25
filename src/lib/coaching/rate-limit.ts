@@ -53,7 +53,12 @@ const LIMITS = {
     globalLimit: 500,
     windowSeconds: 60,
   },
-  staff_rescheduling: {
+    staff_rescheduling: {
+    accountLimit: 10,
+    globalLimit: 100,
+    windowSeconds: 60,
+  },
+  staff_notes: {
     accountLimit: 10,
     globalLimit: 100,
     windowSeconds: 60,
