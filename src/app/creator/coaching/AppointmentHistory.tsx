@@ -2,9 +2,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-
 import CreatorCancellation from "./CreatorCancellation";
-
+import CreatorRescheduling from "./CreatorRescheduling";
 import type {
   CreatorAppointmentHistory,
   CreatorAppointmentSummary,
@@ -79,12 +78,17 @@ function AppointmentCard({
         <span
           className={
             "rounded-full border px-2 py-1 text-[10px] font-medium " +
-            STATUS_STYLES[appointment.status]
+            (appointment.rescheduledToId
+              ? "border-amber-500/20 bg-amber-500/10 text-amber-300"
+              : STATUS_STYLES[appointment.status])
           }
         >
-          {STATUS_LABELS[appointment.status]}
+          {appointment.rescheduledToId
+            ? "Rescheduled"
+            : STATUS_LABELS[appointment.status]}
         </span>
 
+       
       </div>
 
       <div>
@@ -150,10 +154,81 @@ function AppointmentCard({
 
       </div>
 
-      <CreatorCancellation
-        key={`${appointment.id}:${appointment.version}`}
-        appointment={appointment}
-      />
+  
+      {appointment.rescheduledFromId && (
+        <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 p-3">
+
+          <p className="text-xs font-semibold text-blue-300">
+            Replacement Appointment
+          </p>
+
+          <p className="mt-1 text-xs text-gray-400">
+            This session replaces a previous appointment.
+          </p>
+
+          <p className="mt-2 break-all font-mono text-[10px] text-gray-500">
+            Previous reference: {appointment.rescheduledFromId}
+          </p>
+
+        </div>
+      )}
+
+      {appointment.rescheduledToId ? (
+        <div className="space-y-2 rounded-lg border border-amber-500/20 bg-amber-500/5 p-3">
+
+          <p className="text-xs font-semibold text-amber-300">
+            Appointment Rescheduled
+          </p>
+
+          <p className="text-xs text-gray-400">
+            Rescheduled by:{" "}
+            {appointment.rescheduledByRole === "creator"
+              ? "Creator"
+              : appointment.rescheduledByRole === "staff"
+                ? "Management"
+                : "Not recorded"}
+          </p>
+
+          {appointment.rescheduledAt && (
+            <p className="text-xs text-gray-400">
+              Changed on:{" "}
+              {new Intl.DateTimeFormat("en-US", {
+                timeZone,
+                dateStyle: "medium",
+                timeStyle: "short",
+              }).format(
+                new Date(appointment.rescheduledAt)
+              )}
+            </p>
+          )}
+
+          {appointment.reschedulingReason && (
+            <p className="whitespace-pre-wrap break-words text-sm text-gray-300">
+              Reason: {appointment.reschedulingReason}
+            </p>
+          )}
+
+          <p className="break-all font-mono text-[10px] text-gray-500">
+            Replacement reference: {appointment.rescheduledToId}
+          </p>
+
+        </div>
+      ) : (
+        <div className="space-y-2">
+
+          <CreatorRescheduling
+            key={`reschedule:${appointment.id}:${appointment.version}`}
+            appointment={appointment}
+          />
+
+          <CreatorCancellation
+            key={`cancel:${appointment.id}:${appointment.version}`}
+            appointment={appointment}
+          />
+
+        </div>
+      )}
+
 
     </article>
   );
@@ -259,8 +334,11 @@ export default function AppointmentHistory({
       )}
 
       <p className="text-xs leading-relaxed text-gray-600">
-You can cancel upcoming appointments here.
-For other scheduling changes, contact your management team.
+
+You can reschedule or cancel upcoming appointments here.
+For changes to your coaching manager or session duration,
+contact your management team.
+
       </p>
 
     </div>
