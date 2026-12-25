@@ -1,4 +1,6 @@
 
+import { getMySharedCoachingNotes } from "@/lib/coaching/creator-notes";
+import { COACHING_NOTE_CATEGORY_LABELS } from "@/lib/coaching/types";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -36,6 +38,11 @@ export default async function CreatorCoachingPage() {
 
   const appointmentHistory =
     await getMyCoachingAppointments().catch(
+      () => null
+    );
+
+  const sharedNotes =
+    await getMySharedCoachingNotes().catch(
       () => null
     );
 
@@ -174,8 +181,9 @@ export default async function CreatorCoachingPage() {
 
           <section className="rounded-2xl border border-white/10 bg-[#11141d] p-6">
 
+
             <h2 className="text-lg font-semibold">
-              Coaching Notes
+              Coaching Notes &amp; Recommendations
             </h2>
 
             <p className="mt-2 text-sm leading-relaxed text-gray-400">
@@ -183,9 +191,73 @@ export default async function CreatorCoachingPage() {
               shared with you by your management team.
             </p>
 
-            <p className="mt-4 text-xs text-gray-500">
-              Coming in a future update.
-            </p>
+            <div className="mt-5 space-y-4">
+
+              {sharedNotes === null ? (
+                <p
+                  role="alert"
+                  className="text-sm text-gray-400"
+                >
+                  Coaching notes are temporarily
+                  unavailable. Please refresh and
+                  try again.
+                </p>
+              ) : sharedNotes.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-white/10 p-5 text-center">
+                  <p className="text-sm text-gray-400">
+                    Your management team has not
+                    shared any coaching notes yet.
+                  </p>
+                </div>
+              ) : (
+                sharedNotes.map((note) => (
+                  <article
+                    key={note.id}
+                    className="rounded-xl border border-white/10 bg-[#0d0f14] p-4"
+                  >
+                    <h3 className="font-semibold text-white">
+                      {COACHING_NOTE_CATEGORY_LABELS[
+                        note.category
+                      ]}
+                    </h3>
+
+                    <p className="mt-2 text-xs text-gray-500">
+                      {note.authorDisplayName}
+                      {" · "}
+                      {new Intl.DateTimeFormat(
+                        "en-US",
+                        {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                          timeZone: "America/Chicago",
+                        }
+                      ).format(
+                        new Date(note.createdAt)
+                      )}
+                      {" CT"}
+                    </p>
+
+                    <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-gray-300">
+                      {note.notes}
+                    </p>
+
+                    {note.actionItems && (
+                      <div className="mt-4 rounded-lg border border-primary/20 bg-primary/5 p-3">
+                        <p className="text-xs font-bold uppercase tracking-wider text-primary">
+                          Recommended Action Items
+                        </p>
+
+                        <p className="mt-2 whitespace-pre-wrap break-words text-sm text-gray-300">
+                          {note.actionItems}
+                        </p>
+                      </div>
+                    )}
+                  </article>
+                ))
+              )}
+
+            </div>
+
 
           </section>
 
