@@ -15,7 +15,9 @@ type CoachingOperation =
   | "cancellation"
   | "rescheduling"
   | "staff_availability"
-  | "staff_rescheduling";
+  | "staff_rescheduling"
+  | "staff_rescheduling"
+  | "staff_notes";
 
 
 const LIMITS = {
