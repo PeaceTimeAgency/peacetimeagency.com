@@ -20,7 +20,9 @@ import {
 import type {
   AvailableCoachingSlot,
 } from "./types";
-
+import {
+  reserveCreatorAppointment,
+} from "./reservations";
 export interface ReschedulingReference {
   appointmentId: string;
   expectedVersion: number;
@@ -169,4 +171,65 @@ export async function getCreatorReschedulingSlots(
         end > Date.parse(existing.startAt)
     );
   });
+}
+
+export async function rescheduleCreatorAppointment(
+  input: ReschedulingReference & {
+    startAt: string;
+    reason: string;
+  }
+) {
+  if (
+    typeof input.startAt !== "string" ||
+    typeof input.reason !== "string" ||
+    !input.reason.trim() ||
+    input.reason.length > 500
+  ) {
+    throw new Error(
+      "Invalid rescheduling request."
+    );
+  }
+
+  const start = Date.parse(input.startAt);
+
+  if (
+    !Number.isFinite(start) ||
+    new Date(start).toISOString() !==
+      input.startAt ||
+    start <= Date.now() ||
+    start > Date.now() + 90 * 86400000
+  ) {
+    throw new Error(
+      "Invalid appointment start time."
+    );
+  }
+
+  const { appointment, context } =
+    await authorizeCreatorRescheduling(
+      input
+    );
+
+  if (
+    input.startAt === appointment.startAt
+  ) {
+    throw new Error(
+      "Please select a different appointment time."
+    );
+  }
+
+  return reserveCreatorAppointment(
+    context,
+    {
+      startAt: input.startAt,
+      durationMinutes:
+        appointment.durationMinutes,
+      topic: appointment.topic,
+    },
+    {
+      appointmentId: appointment.id,
+      expectedVersion:
+        input.expectedVersion,
+      reason: input.reason.trim(),
+    }
+  );
 }
