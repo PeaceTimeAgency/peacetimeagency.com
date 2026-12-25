@@ -1,4 +1,6 @@
 
+import CoachingNotes from "@/app/staff/coaching/CoachingNotes";
+import { getStaffCoachingNotes } from "@/lib/coaching/notes";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -130,6 +132,25 @@ export default async function StaffCreatorAnalyticsPage({
 
   const { creator, summary, status } = data;
 
+  const coachingNotes =
+    status !== "identity_required"
+      ? await getStaffCoachingNotes(creatorId)
+          .then((notes) =>
+            notes.map((note) => ({
+              id: note.id,
+              authorDisplayName: note.authorDisplayName,
+              authorRole: note.authorRole,
+              category: note.category,
+              notes: note.notes,
+              actionItems: note.actionItems,
+              sharedWithCreator: note.sharedWithCreator,
+              appointmentId: note.appointmentId,
+              createdAt: note.createdAt,
+            }))
+          )
+          .catch(() => null)
+      : null;
+
   const months: string[] = [];
   const [year, monthNumber] = currentMonth
     .split("-")
@@ -175,6 +196,40 @@ export default async function StaffCreatorAnalyticsPage({
             Assigned staff: {creator.managerIdentity ?? "Unassigned"}
           </p>
         </header>
+        
+        {status === "identity_required" ? (
+          <section className="rounded-2xl border border-white/10 bg-[#141720] p-6">
+            <h2 className="text-xl font-bold">
+              Coaching Notes
+            </h2>
+
+            <p className="mt-2 text-sm text-gray-400">
+              Creator identity approval is required
+              before coaching notes can be recorded.
+            </p>
+          </section>
+        ) : coachingNotes === null ? (
+          <section className="rounded-2xl border border-white/10 bg-[#141720] p-6">
+            <h2 className="text-xl font-bold">
+              Coaching Notes
+            </h2>
+
+            <p
+              role="alert"
+              className="mt-2 text-sm text-gray-400"
+            >
+              Coaching history is temporarily unavailable.
+              Please refresh and try again.
+            </p>
+          </section>
+        ) : (
+          <CoachingNotes
+            key={creatorId}
+            tiktokCreatorId={creatorId}
+            notes={coachingNotes}
+          />
+        )}
+
 
         <section className="rounded-2xl border border-border bg-background p-6">
           <h2 className="text-xl font-bold">
