@@ -41,7 +41,7 @@ import type {
   AvailableCoachingSlot,
 } from "./types";
 
-async function authorizeCreatorBooking(
+export async function authorizeCreatorBooking(
   staffId: string
 ) {
   const session = await getCreatorSession();
@@ -114,6 +114,8 @@ async function authorizeCreatorBooking(
     managementGroup,
     creatorSessionVersion:
       session.sessionVersion ?? 0,
+    creatorSessionExpiresAt:
+      session.expiresAt,
     staffSessionVersion:
       staff.sessionVersion,
     staffRole: staff.role,
