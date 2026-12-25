@@ -19,6 +19,9 @@ interface Props {
   ) => void;
   loading?: boolean;
   disabled?: boolean;
+  
+  mode?: "booking" | "rescheduling";
+
 }
 
 function getDateKey(
@@ -56,9 +59,12 @@ export default function AppointmentSelector({
   slots,
   selectedSlot,
   onSelectSlot,
+
   loading = false,
   disabled = false,
+  mode = "booking",
 }: Props) {
+
   const [timeZone, setTimeZone] =
     useState<string | null>(null);
 
@@ -181,8 +187,11 @@ export default function AppointmentSelector({
         </p>
 
         <p className="mt-2 text-sm leading-relaxed text-gray-500">
-          Try another appointment duration,
-          manager or date range.
+
+{mode === "rescheduling"
+  ? "Try another date range."
+  : "Try another appointment duration, manager or date range."}
+
         </p>
 
       </div>
@@ -195,7 +204,11 @@ export default function AppointmentSelector({
       <div>
 
         <h3 className="text-sm font-semibold text-gray-300">
-          3. Choose an Appointment Date
+        
+{mode === "rescheduling"
+  ? "Choose a Replacement Date"
+  : "3. Choose an Appointment Date"}
+
         </h3>
 
         <p className="mt-2 text-xs leading-relaxed text-gray-500">
@@ -298,7 +311,11 @@ export default function AppointmentSelector({
         <div>
 
           <h3 className="text-sm font-semibold text-gray-300">
-            4. Choose an Appointment Time
+         
+{mode === "rescheduling"
+  ? "Choose a Replacement Time"
+  : "4. Choose an Appointment Time"}
+
           </h3>
 
           <p className="mb-4 mt-2 text-xs text-gray-500">
@@ -380,8 +397,11 @@ export default function AppointmentSelector({
           </p>
 
           <p className="mt-2 text-xs text-gray-500">
-            Your appointment is not reserved
-            until booking is confirmed.
+
+{mode === "rescheduling"
+  ? "Your original appointment remains reserved until your replacement is confirmed."
+  : "Your appointment is not reserved until booking is confirmed."}
+
           </p>
 
         </div>
