@@ -20,6 +20,7 @@ import type {
   CoachingDuration,
 } from "./types";
 
+
 export interface CreatorAppointmentSummary {
   id: string;
   managerName: string;
@@ -28,7 +29,10 @@ export interface CreatorAppointmentSummary {
   durationMinutes: CoachingDuration;
   status: AppointmentStatus;
   topic: string;
+  version: number;
+  cancellationReason?: string;
 }
+
 
 export interface CreatorAppointmentHistory {
   upcoming: CreatorAppointmentSummary[];
@@ -151,6 +155,10 @@ export async function getMyCoachingAppointments():
           appointment.durationMinutes,
         status: appointment.status,
         topic: appointment.topic,
+      
+      version: appointment.version,
+      cancellationReason: appointment.cancellationReason,
+
       };
 
     if (
