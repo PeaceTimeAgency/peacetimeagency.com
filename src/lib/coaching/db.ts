@@ -43,7 +43,16 @@ function validateId(id: string): string {
 }
 
 export function getCoachingKeys(prefix: string) {
-  return {
+  return { 
+    note: (noteId: string) =>
+      `${prefix}:note:${encodeURIComponent(noteId)}`,
+
+    creatorNotes: (tiktokCreatorId: string) =>
+      `${prefix}:creator-notes:${encodeURIComponent(tiktokCreatorId)}`,
+
+    sharedCreatorNotes: (tiktokCreatorId: string) =>
+      `${prefix}:shared-creator-notes:${encodeURIComponent(tiktokCreatorId)}`,
+
     schedule: (staffId: string) =>
       `${prefix}:schedule:${validateId(staffId)}`,
 
