@@ -3,6 +3,8 @@
 
 import { useEffect, useState } from "react";
 
+import CreatorCancellation from "./CreatorCancellation";
+
 import type {
   CreatorAppointmentHistory,
   CreatorAppointmentSummary,
@@ -148,6 +150,11 @@ function AppointmentCard({
 
       </div>
 
+      <CreatorCancellation
+        key={`${appointment.id}:${appointment.version}`}
+        appointment={appointment}
+      />
+
     </article>
   );
 }
@@ -252,8 +259,8 @@ export default function AppointmentHistory({
       )}
 
       <p className="text-xs leading-relaxed text-gray-600">
-        Need to change an appointment?
-        Contact your management team.
+You can cancel upcoming appointments here.
+For other scheduling changes, contact your management team.
       </p>
 
     </div>
