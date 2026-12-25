@@ -31,6 +31,11 @@ export interface CreatorAppointmentSummary {
   topic: string;
   version: number;
   cancellationReason?: string;
+  rescheduledFromId?: string;
+  rescheduledToId?: string;
+  rescheduledAt?: string;
+  rescheduledByRole?: "creator" | "staff";
+  reschedulingReason?: string;
 }
 
 
@@ -156,8 +161,21 @@ export async function getMyCoachingAppointments():
         status: appointment.status,
         topic: appointment.topic,
       
-      version: appointment.version,
-      cancellationReason: appointment.cancellationReason,
+
+        version: appointment.version,
+        cancellationReason:
+          appointment.cancellationReason,
+        rescheduledFromId:
+          appointment.rescheduledFromId,
+        rescheduledToId:
+          appointment.rescheduledToId,
+        rescheduledAt:
+          appointment.rescheduledAt,
+        rescheduledByRole:
+          appointment.rescheduledByRole,
+        reschedulingReason:
+          appointment.reschedulingReason,
+
 
       };
 
