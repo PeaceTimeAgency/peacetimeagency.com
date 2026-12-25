@@ -3,7 +3,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-
+import AppointmentControls from "./AppointmentControls";
 import type {
   StaffAppointmentCalendar,
   StaffAppointmentSummary,
@@ -171,7 +171,10 @@ function AppointmentCard({
       >
         View Creator Analytics
       </Link>
-
+<AppointmentControls
+  key={`${appointment.id}:${appointment.version}`}
+  appointment={appointment}
+/>
     </article>
   );
 }
