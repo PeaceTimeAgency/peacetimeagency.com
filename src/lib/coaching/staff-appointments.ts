@@ -29,6 +29,8 @@ import type {
 } from "./types";
 
 export interface StaffAppointmentSummary {
+
+export interface StaffAppointmentSummary {
   id: string;
   staffId: string;
   managerName: string;
@@ -41,7 +43,18 @@ export interface StaffAppointmentSummary {
   status: AppointmentStatus;
   topic: string;
   version: number;
+  cancelledAt?: string;
+  cancelledById?: string;
+  cancellationReason?: string;
+  completedAt?: string;
+  rescheduledFromId?: string;
+  rescheduledToId?: string;
+  rescheduledAt?: string;
+  rescheduledById?: string;
+  rescheduledByRole?: "creator" | "staff";
+  reschedulingReason?: string;
 }
+
 
 export interface StaffAppointmentCalendar {
   appointments: StaffAppointmentSummary[];
@@ -214,7 +227,29 @@ export async function getStaffCoachingCalendar(
             appointment.durationMinutes,
           status: appointment.status,
           topic: appointment.topic,
+
           version: appointment.version,
+          cancelledAt:
+            appointment.cancelledAt,
+          cancelledById:
+            appointment.cancelledById,
+          cancellationReason:
+            appointment.cancellationReason,
+          completedAt:
+            appointment.completedAt,
+          rescheduledFromId:
+            appointment.rescheduledFromId,
+          rescheduledToId:
+            appointment.rescheduledToId,
+          rescheduledAt:
+            appointment.rescheduledAt,
+          rescheduledById:
+            appointment.rescheduledById,
+          rescheduledByRole:
+            appointment.rescheduledByRole,
+          reschedulingReason:
+            appointment.reschedulingReason,
+
         };
       }
     );
