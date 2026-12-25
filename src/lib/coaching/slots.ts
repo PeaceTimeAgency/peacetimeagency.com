@@ -40,6 +40,7 @@ interface SlotOptions {
   startAt: string;
   endAt: string;
   now?: number;
+  excludeAppointmentId?: string;
 }
 
 interface TimeInterval {
@@ -195,12 +196,19 @@ export function generateCoachingSlots(
         ),
       }));
 
+
   const busy: TimeInterval[] =
     appointments
       .filter(
         (appointment) =>
-          appointment.status !== "cancelled"
+          appointment.status !== "cancelled" &&
+          !(
+            appointment.status === "scheduled" &&
+            appointment.id ===
+              options.excludeAppointmentId
+          )
       )
+
       .map((appointment) => {
         if (
           appointment.staffId !==
