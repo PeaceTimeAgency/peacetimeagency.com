@@ -28,7 +28,7 @@ import type {
   CoachingDuration,
 } from "./types";
 
-export interface StaffAppointmentSummary {
+
 
 export interface StaffAppointmentSummary {
   id: string;
