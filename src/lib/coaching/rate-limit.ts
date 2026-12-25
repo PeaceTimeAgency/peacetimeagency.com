@@ -7,10 +7,12 @@ import {
   getCoachingDatabase,
 } from "./db";
 
+
 type CoachingOperation =
   | "directory"
   | "availability"
-  | "booking";
+  | "booking"
+  | "cancellation";
 
 const LIMITS = {
   directory: {
