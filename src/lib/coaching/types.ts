@@ -78,7 +78,13 @@ export interface CoachingAppointment {
   cancellationReason?: string;
   completedAt?: string;
   rescheduledFromId?: string;
+  rescheduledToId?: string;
+  rescheduledAt?: string;
+  rescheduledById?: string;
+  rescheduledByRole?: "creator" | "staff";
+  reschedulingReason?: string;
   version: number;
+
 }
 
 export interface AvailableCoachingSlot {
