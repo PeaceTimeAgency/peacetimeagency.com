@@ -13,7 +13,9 @@ type CoachingOperation =
   | "availability"
   | "booking"
   | "cancellation"
-  | "rescheduling";
+  | "rescheduling"
+  | "staff_availability"
+  | "staff_rescheduling";
 
 
 const LIMITS = {
@@ -44,6 +46,17 @@ const LIMITS = {
     globalLimit: 100,
     windowSeconds: 60,
   },
+    staff_availability: {
+    accountLimit: 30,
+    globalLimit: 500,
+    windowSeconds: 60,
+  },
+  staff_rescheduling: {
+    accountLimit: 10,
+    globalLimit: 100,
+    windowSeconds: 60,
+  },
+
 
 } as const;
 
