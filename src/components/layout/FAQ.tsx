@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { Section } from "@/components/layout/Section";
 import Link from "next/link";
-import PreInterview from "@/components/PreInterview";
+
 
 function MeteorBackground() {
   const [meteors, setMeteors] = useState<{ top: string; left: string; delay: string; duration: string }[]>([]);
@@ -96,9 +96,9 @@ function FAQItem({ q, a }: { q: string; a: string }) {
 export function FAQ({ settings }: { settings: SiteSettings['faqs'] }) {
   return (
     <Section id="faq" className="bg-background-surface">
-      <div className="mx-auto max-w-6xl grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-8 items-stretch">
+      <div className="mx-auto max-w-4xl">
         <div className="w-full flex flex-col justify-center">
-          <div className="text-center md:text-left mb-10">
+          <div className="text-center mb-10">
             <h2 className="text-4xl md:text-5xl font-black tracking-tight text-foreground uppercase">
               Got <span className="text-gradient-primary">Questions?</span>
             </h2>
@@ -111,9 +111,7 @@ export function FAQ({ settings }: { settings: SiteSettings['faqs'] }) {
           </div>
         </div>
 
-        <div className="w-full h-full flex flex-col justify-center">
-          <PreInterview />
-        </div>
+    
       </div>
 
       {/* Final CTA Banner */}
