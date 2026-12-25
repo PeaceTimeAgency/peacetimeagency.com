@@ -22,6 +22,7 @@ const WEEKDAYS = [
 ];
 
 const STATUS_LABELS = {
+  rescheduled: "Rescheduled",
   scheduled: "Scheduled",
   completed: "Completed",
   cancelled: "Cancelled",
@@ -29,11 +30,21 @@ const STATUS_LABELS = {
 } as const;
 
 const STATUS_STYLES = {
+  rescheduled: "bg-amber-500/15 text-amber-300",
   scheduled: "bg-blue-500/15 text-blue-300",
   completed: "bg-green-500/15 text-green-300",
   cancelled: "bg-gray-500/15 text-gray-400",
   no_show: "bg-red-500/15 text-red-300",
 } as const;
+
+function displayStatus(appointment: StaffAppointmentSummary) {
+  return appointment.rescheduledToId ? "rescheduled" : appointment.status;
+}
+
+function formatTimestamp(timestamp: string) {
+  if (!Number.isFinite(Date.parse(timestamp))) return "Unavailable";
+  return `${formatDay(dateKey(timestamp))}, ${formatTime(timestamp)}`;
+}
 
 function dateKey(timestamp: string) {
   const parts = new Intl.DateTimeFormat(
@@ -109,10 +120,10 @@ function AppointmentCard({
         <span
           className={
             "rounded-full px-2.5 py-1 text-xs " +
-            STATUS_STYLES[appointment.status]
+            STATUS_STYLES[displayStatus(appointment)]
           }
         >
-          {STATUS_LABELS[appointment.status]}
+          {STATUS_LABELS[displayStatus(appointment)]}
         </span>
 
       </div>
@@ -161,6 +172,33 @@ function AppointmentCard({
         )}
 
       </div>
+
+      {appointment.rescheduledFromId && (
+        <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 p-3 text-xs text-gray-400">
+          <p className="font-semibold text-blue-300">Replacement Appointment</p>
+          <p className="mt-2 break-all">Previous reference: {appointment.rescheduledFromId}</p>
+        </div>
+      )}
+
+      {appointment.rescheduledToId ? (
+        <div className="space-y-2 rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-gray-400">
+          <p className="font-semibold text-amber-300">Rescheduling Details</p>
+          <p>Initiated by: {appointment.rescheduledByRole === "creator" ? "Creator" : appointment.rescheduledByRole === "staff" ? "Management" : "Not recorded"}</p>
+          {appointment.rescheduledAt && <p>Changed on: {formatTimestamp(appointment.rescheduledAt)}</p>}
+          {appointment.reschedulingReason && <p className="whitespace-pre-wrap break-words">Reason: {appointment.reschedulingReason}</p>}
+          <p className="break-all">Replacement reference: {appointment.rescheduledToId}</p>
+        </div>
+      ) : appointment.status === "cancelled" ? (
+        <div className="space-y-2 rounded-lg border border-white/10 bg-black/20 p-3 text-xs text-gray-400">
+          <p className="font-semibold text-gray-300">Cancellation Details</p>
+          {appointment.cancelledAt && <p>Cancelled on: {formatTimestamp(appointment.cancelledAt)}</p>}
+          <p className="whitespace-pre-wrap break-words">Reason: {appointment.cancellationReason || "Not recorded"}</p>
+        </div>
+      ) : appointment.status === "completed" && appointment.completedAt ? (
+        <p className="text-xs text-green-300">Completed on: {formatTimestamp(appointment.completedAt)}</p>
+      ) : null}
+
+      <p className="break-all font-mono text-[10px] text-gray-500">Appointment reference: {appointment.id}</p>
 
       <Link
         href={`/staff/analytics/${encodeURIComponent(
@@ -256,7 +294,7 @@ export default function CoachingCalendar({
             ) &&
             (
               statusFilter === "all" ||
-              appointment.status === statusFilter
+              displayStatus(appointment) === statusFilter
             )
         ),
       [
@@ -299,39 +337,45 @@ export default function CoachingCalendar({
 
   const stats = [
     {
-      label: "Total Sessions",
+      label: "Appointment Records",
       count: filteredAppointments.length,
       color: "text-white",
     },
     {
       label: "Scheduled",
       count: filteredAppointments.filter(
-        (a) => a.status === "scheduled"
+        (a) => displayStatus(a) === "scheduled"
       ).length,
       color: "text-blue-300",
     },
     {
       label: "Completed",
       count: filteredAppointments.filter(
-        (a) => a.status === "completed"
+        (a) => displayStatus(a) === "completed"
       ).length,
       color: "text-green-300",
     },
     {
-      label: "Cancelled / Missed",
-      count: filteredAppointments.filter(
-        (a) =>
-          a.status === "cancelled" ||
-          a.status === "no_show"
-      ).length,
+      label: "Cancelled",
+      count: filteredAppointments.filter((a) => displayStatus(a) === "cancelled").length,
       color: "text-gray-400",
+    },
+    {
+      label: "Missed",
+      count: filteredAppointments.filter((a) => displayStatus(a) === "no_show").length,
+      color: "text-red-300",
+    },
+    {
+      label: "Rescheduled",
+      count: filteredAppointments.filter((a) => displayStatus(a) === "rescheduled").length,
+      color: "text-amber-300",
     },
   ];
 
   return (
     <div className="space-y-6">
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
 
         {stats.map((stat) => (
           <div
@@ -433,6 +477,9 @@ export default function CoachingCalendar({
               </option>
               <option value="cancelled">
                 Cancelled
+              </option>
+              <option value="rescheduled">
+                Rescheduled
               </option>
               <option value="no_show">
                 Missed
