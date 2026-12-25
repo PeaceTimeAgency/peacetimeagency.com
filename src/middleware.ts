@@ -2,8 +2,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-const SESSION_COOKIE_NAME = "pta_creator_session";
-
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -38,26 +36,25 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // Preserve existing legacy creator protection.
+  // Redirect retired creator portal routes.
   if (
     pathname === "/creator-portal" ||
     pathname.startsWith("/creator-portal/")
   ) {
-    const session = request.cookies.get(
-      SESSION_COOKIE_NAME
-    );
+    const url = request.nextUrl.clone();
 
-    if (!session) {
-      const url = request.nextUrl.clone();
+    url.pathname = "/creator/login";
+    url.search = "";
 
-      url.pathname = "/creators";
-      url.search = "";
+    const response = NextResponse.redirect(url);
 
-      return NextResponse.redirect(url);
-    }
+    response.cookies.delete("pta_creator_session");
+
+    return response;
   }
 
-  // Protect admin subpages using current cookies.
+  // Preliminary admin session cookie check.
+  // Protected pages must validate the actual session.
   if (pathname.startsWith("/admin/")) {
     const validNamespace =
       namespace === "development" ||
