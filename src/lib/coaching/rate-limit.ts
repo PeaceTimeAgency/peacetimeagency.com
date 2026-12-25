@@ -15,6 +15,8 @@ type CoachingOperation =
   | "cancellation";
 
 const LIMITS = {
+ 
+const LIMITS = {
   directory: {
     accountLimit: 20,
     globalLimit: 300,
@@ -30,7 +32,13 @@ const LIMITS = {
     globalLimit: 100,
     windowSeconds: 60,
   },
+  cancellation: {
+    accountLimit: 5,
+    globalLimit: 100,
+    windowSeconds: 60,
+  },
 } as const;
+
 
 export class CoachingRateLimitError
   extends Error {
