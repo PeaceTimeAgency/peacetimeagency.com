@@ -90,7 +90,6 @@ export const creators: Creator[] = [
     tags: ["Staff", "Gaming"],
     tier: "staff",
     liveUrl: "https://www.tiktok.com/@baked.laze/live",
-    password: "1234",
     mediaAssets: [],
     socials: {
       tiktok: "https://www.tiktok.com/@baked.laze"
@@ -112,7 +111,6 @@ export const creators: Creator[] = [
     tags: ["Gaming", "FPS", "RPG", "MMO"],
     tier: "new",
     liveUrl: "https://www.tiktok.com/@coldp1zza/live",
-    password: "1234",
     mediaAssets: [],
     socials: {
       tiktok: "https://www.tiktok.com/@coldp1zza",
@@ -137,7 +135,6 @@ export const creators: Creator[] = [
     tags: ["Gaming"],
     tier: "new",
     liveUrl: "https://www.tiktok.com/@macdaddy6.0/live",
-    password: "1234",
     mediaAssets: [],
     socials: {
       tiktok: "https://www.tiktok.com/@macdaddy6.0",
@@ -160,7 +157,6 @@ export const creators: Creator[] = [
     tags: ["Gaming", "JRPGs", "Classic"],
     tier: "new",
     liveUrl: "https://www.tiktok.com/@oopsitsjrpgtime/live",
-    password: "1234",
     mediaAssets: [],
     socials: {
       tiktok: "https://www.tiktok.com/@oopsitsjrpgtime",
@@ -192,7 +188,6 @@ export const creators: Creator[] = [
       "/creators/mrleftythehand_tank.png",
       "/creators/mrleftythehand_plane.png"
     ],
-    password: "1234",
     mediaAssets: [],
     socials: {
       tiktok: "https://www.tiktok.com/@mrleftythehand",
@@ -217,7 +212,6 @@ export const creators: Creator[] = [
     tags: ["Staff", "Gaming", "RPG", "Horror", "Just Chatting"],
     tier: "recruiter",
     liveUrl: "https://www.tiktok.com/@trashsoupgaming/live",
-    password: "1234",
     mediaAssets: [],
     socials: {
       tiktok: "https://www.tiktok.com/@trashsoupgaming",
@@ -241,7 +235,6 @@ export const creators: Creator[] = [
     tags: ["Gaming", "Just Chatting", "IRL", "War Thunder", "Wyoming"],
     tier: "new",
     liveUrl: "https://www.tiktok.com/@papa.j547/live",
-    password: "1234",
     mediaAssets: [],
     socials: {
       tiktok: "https://www.tiktok.com/@papa.j547",
@@ -265,7 +258,6 @@ export const creators: Creator[] = [
     tags: ["Gaming", "Warzone", "Memes", "Squad"],
     tier: "new",
     liveUrl: "https://www.tiktok.com/@itsjakee_78/live",
-    password: "1234",
     mediaAssets: [],
     socials: {
       tiktok: "https://www.tiktok.com/@itsjakee_78",
@@ -292,7 +284,6 @@ export const creators: Creator[] = [
     tags: ["Staff", "Recruiter", "Gaming", "Just Chatting", "IRL"],
     tier: "recruiter",
     liveUrl: "https://www.tiktok.com/@TheJ3ssExpress/live",
-    password: "1234",
     mediaAssets: [],
     socials: {
       tiktok: "https://www.tiktok.com/@TheJ3ssExpress"
@@ -315,7 +306,6 @@ export const creators: Creator[] = [
     tags: ["Staff", "Gaming", "Just Chatting", "IRL"],
     tier: "recruiter",
     liveUrl: "https://www.tiktok.com/@generalspuds",
-    password: "1234",
     mediaAssets: [],
     socials: {
       tiktok: "https://www.tiktok.com/@generalspuds",
@@ -342,7 +332,6 @@ export const creators: Creator[] = [
     tags: ["Staff", "Gaming", "War Thunder VR", "Coach"],
     tier: "recruiter",
     liveUrl: "https://www.tiktok.com/@stealyn.vr/live",
-    password: "1234",
     mediaAssets: [],
     socials: {
       tiktok: "https://www.tiktok.com/@stealyn.vr",
@@ -371,7 +360,6 @@ export const creators: Creator[] = [
     tags: ["Gaming", "Just Chatting", "IRL", "Comedy", "Skits", "Small Business"],
     tier: "new",
     liveUrl: "https://www.tiktok.com/@internettourguide/live",
-    password: "1234",
     mediaAssets: [],
     socials: {
       tiktok: "https://www.tiktok.com/@internettourguide",
@@ -397,7 +385,6 @@ export const creators: Creator[] = [
     tags: ["Gaming", "Industrial Maintenance", "Multistreamer"],
     tier: "new",
     liveUrl: "https://www.tiktok.com/@ass_ass_inn/live",
-    password: "1234",
     mediaAssets: [],
     socials: {
       tiktok: "https://www.tiktok.com/@ass_ass_inn?_r=1&_t=ZP-95C20p6kOHG",
