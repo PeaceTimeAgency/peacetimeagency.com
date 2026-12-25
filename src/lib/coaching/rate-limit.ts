@@ -16,7 +16,6 @@ type CoachingOperation =
 
 const LIMITS = {
  
-const LIMITS = {
   directory: {
     accountLimit: 20,
     globalLimit: 300,
