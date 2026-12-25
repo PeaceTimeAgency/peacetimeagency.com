@@ -4,6 +4,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import AppointmentControls from "./AppointmentControls";
+import StaffRescheduling from "./StaffRescheduling";
 import type {
   StaffAppointmentCalendar,
   StaffAppointmentSummary,
@@ -213,6 +214,11 @@ function AppointmentCard({
   key={`${appointment.id}:${appointment.version}`}
   appointment={appointment}
 />
+  <StaffRescheduling
+  key={`reschedule-${appointment.id}:${appointment.version}`}
+  appointment={appointment}
+/>
+
     </article>
   );
 }
