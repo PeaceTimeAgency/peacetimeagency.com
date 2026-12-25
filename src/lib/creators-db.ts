@@ -29,12 +29,18 @@ function saveMockDb(data: any) {
 }
 
 export async function getCreatorsFromDb(): Promise<Creator[]> {
-  const ensurePasswords = (creators: Creator[]) => {
-    return creators.map(c => ({
-      ...c,
-      password: c.password || '1234',
-      mediaAssets: c.mediaAssets || []
-    }));
+ const ensurePasswords = (creators: Creator[]) => {
+    return creators.map((creator) => {
+      const safeCreator = { ...creator };
+
+      delete safeCreator.password;
+      delete safeCreator.webhookUrl;
+
+      return {
+        ...safeCreator,
+        mediaAssets: safeCreator.mediaAssets || [],
+      };
+    });
   };
 
   try {
