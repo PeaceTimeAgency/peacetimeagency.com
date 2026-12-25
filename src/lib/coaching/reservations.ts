@@ -19,6 +19,12 @@ export interface ReservationContext {
   staffRole: "owner" | "general_manager" | "manager";
 }
 
+export interface StaffReservationActor {
+  id: string;
+  role: "owner" | "general_manager" | "manager";
+  sessionVersion: number;
+}
+
 interface ReplacementRequest {
   appointmentId: string;
   expectedVersion: number;
@@ -28,15 +34,23 @@ interface ReplacementRequest {
 export async function reserveCreatorAppointment(
   context: ReservationContext,
   input: { startAt: string; durationMinutes: CoachingDuration; topic: string },
-  replacement?: ReplacementRequest
+  replacement?: ReplacementRequest,
+  staffActor?: StaffReservationActor
 ): Promise<CoachingAppointment> {
+  if (staffActor && (!replacement || !/^[a-z0-9_-]{3,64}$/.test(staffActor.id) ||
+      !["owner", "general_manager", "manager"].includes(staffActor.role) ||
+      !Number.isSafeInteger(staffActor.sessionVersion))) {
+    throw new Error("Invalid rescheduling request.");
+  }
+  const actorRole = staffActor ? "staff" as const : "creator" as const;
+  const actorId = staffActor?.id ?? context.internalCreatorId;
   const start = Date.parse(input.startAt);
   const end = start + input.durationMinutes * 60000;
   if (!Number.isFinite(start) || new Date(start).toISOString() !== input.startAt ||
       ![15, 30, 60].includes(input.durationMinutes) ||
       typeof input.topic !== "string" || !input.topic.trim() || input.topic.length > 500 ||
       !/^\d{1,30}$/.test(context.tiktokCreatorId) ||
-      !Number.isFinite(context.creatorSessionExpiresAt) || context.creatorSessionExpiresAt <= Date.now()) {
+      (!staffActor && (!Number.isFinite(context.creatorSessionExpiresAt) || context.creatorSessionExpiresAt <= Date.now()))) {
     throw new Error("Invalid appointment request.");
   }
   let original: CoachingAppointment | null = null;
@@ -74,8 +88,8 @@ export async function reserveCreatorAppointment(
     schemaVersion: COACHING_SCHEMA_VERSION, id, staffId: context.staffId,
     tiktokCreatorId: context.tiktokCreatorId, internalCreatorId: context.internalCreatorId,
     startAt: input.startAt, endAt, durationMinutes: input.durationMinutes,
-    status: "scheduled", topic: input.topic.trim(), createdByRole: "creator",
-    createdById: context.internalCreatorId, createdAt: timestamp, updatedAt: timestamp, version: 1,
+    status: "scheduled", topic: input.topic.trim(), createdByRole: actorRole,
+    createdById: actorId, createdAt: timestamp, updatedAt: timestamp, version: 1,
     ...(original ? { rescheduledFromId: original.id } : {}),
   };
   const { redis, prefix } = getCoachingDatabase();
@@ -88,7 +102,7 @@ export async function reserveCreatorAppointment(
   } : null;
   const audit = original && replacementData ? {
     event: "appointment_rescheduled", appointmentId: original.id, replacementAppointmentId: id,
-    actorRole: "creator", actorId: context.internalCreatorId, staffId: context.staffId,
+    actorRole, actorId, staffId: context.staffId,
     tiktokCreatorId: context.tiktokCreatorId, previousStatus: "scheduled", nextStatus: "cancelled",
     previousVersion: original.version, newVersion: original.version + 1,
     replacementVersion: 1, previousStartAt: original.startAt, replacementStartAt: appointment.startAt,
@@ -107,6 +121,9 @@ export async function reserveCreatorAppointment(
     local ctx = cjson.decode(ARGV[2])
     local r = cjson.decode(ARGV[9])
     local replacing = r ~= cjson.null
+    local actor = cjson.decode(ARGV[10])
+    local byStaff = actor ~= cjson.null
+    if byStaff and not replacing then return -2 end
     local s = read(KEYS[1])
     if not s or s.staffId ~= a.staffId or s.enabled ~= true or s.version ~= tonumber(ARGV[3]) then return -1 end
     local staff = read(KEYS[6])
@@ -130,6 +147,19 @@ export async function reserveCreatorAppointment(
       end
       if not allowed then return -2 end
     elseif staff.role ~= 'owner' and staff.role ~= 'general_manager' then return -2 end
+    if byStaff then
+      local acting = read(KEYS[13])
+      if not acting or acting.id ~= actor.id or acting.accessStatus ~= "active" or acting.role ~= actor.role or acting.sessionVersion ~= actor.sessionVersion then return -2 end
+      if acting.role == "manager" then
+        if acting.id ~= a.staffId then return -2 end
+        local allowed = false
+        for _, group in ipairs(acting.managementGroups or {}) do
+          if group == ctx.managementGroup then allowed = true end
+        end
+        if not allowed then return -2 end
+      elseif acting.role ~= "owner" and acting.role ~= "general_manager" then return -2 end
+      if a.createdByRole ~= "staff" or a.createdById ~= acting.id then return -2 end
+    elseif a.createdByRole ~= "creator" or a.createdById ~= a.internalCreatorId then return -2 end
     for i = 9, 10 do
       local link = read(KEYS[i])
       if not link or link.internalId ~= a.internalCreatorId or link.tiktokCreatorId ~= a.tiktokCreatorId then return -2 end
@@ -139,7 +169,7 @@ export async function reserveCreatorAppointment(
     local buffer = tonumber(ARGV[6])
     local clock = redis.call('TIME')
     local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
-    if type(ctx.creatorSessionExpiresAt) ~= 'number' or ctx.creatorSessionExpiresAt <= now then return -2 end
+    if not byStaff and (type(ctx.creatorSessionExpiresAt) ~= 'number' or ctx.creatorSessionExpiresAt <= now) then return -2 end
     if start <= now or start < now + s.minimumNoticeMinutes * 60000 or finish > now + s.bookingWindowDays * 86400000 then return -1 end
     for _, i in ipairs({2, 3, 5}) do
       local kind = redis.call('TYPE', KEYS[i]).ok
@@ -178,12 +208,12 @@ export async function reserveCreatorAppointment(
       old.version = old.version + 1
       old.updatedAt = r.timestamp
       old.cancelledAt = r.timestamp
-      old.cancelledById = a.internalCreatorId
+      old.cancelledById = a.createdById
       old.cancellationReason = 'Rescheduled: ' .. r.reason
       old.rescheduledToId = a.id
       old.rescheduledAt = r.timestamp
-      old.rescheduledById = a.internalCreatorId
-      old.rescheduledByRole = 'creator'
+      old.rescheduledById = a.createdById
+      old.rescheduledByRole = a.createdByRole
       old.reschedulingReason = r.reason
       oldJson = cjson.encode(old)
     end
@@ -201,9 +231,10 @@ export async function reserveCreatorAppointment(
     `pta:roster:v1:${ns}:snapshot`,
     `pta:creator-identity:v1:${ns}:tiktok:${context.tiktokCreatorId}`,
     `pta:creator-identity:v1:${ns}:internal:${internal}`, keys.audit(id),
-    keys.appointment(original?.id ?? id)],
+    keys.appointment(original?.id ?? id),
+    `pta:staff-auth:v1:${ns}:account:${staffActor?.id ?? context.staffId}`],
     [JSON.stringify(appointment), JSON.stringify(context), String(schedule.version), String(start),
-      String(end), String(buffer), `${prefix}:appointment:`, JSON.stringify(audit), JSON.stringify(replacementData)]);
+      String(end), String(buffer), `${prefix}:appointment:`, JSON.stringify(audit), JSON.stringify(replacementData), JSON.stringify(staffActor ?? null)]);
   if (result !== 1) throw new Error(result === -3 ? "This time has already been booked." : result === -5 ?
     "This appointment has changed. Please refresh and try again." : "Booking could not be confirmed. Refresh and try again.");
   return appointment;
