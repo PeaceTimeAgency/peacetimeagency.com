@@ -1,3 +1,5 @@
+
+import Link from "next/link";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import {
@@ -272,6 +274,37 @@ export default async function CreatorDashboard({ searchParams }: {
             </form>
           </div>
         </div>
+
+        <section className="rounded-2xl border border-[#ff365e]/20 bg-[#141720] p-6">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-[#ff365e]">
+                Creator Development
+              </p>
+
+              <h2 className="mt-2 text-xl font-bold">
+                1-on-1 Coaching
+              </h2>
+
+              <p className="mt-2 max-w-xl text-sm leading-relaxed text-gray-400">
+                Connect with your management team to review
+                your analytics, improve your Live performance
+                and develop a strategy for growth.
+              </p>
+            </div>
+
+            <Link
+              href="/creator/coaching"
+              className="shrink-0 rounded-xl bg-[#ff365e] px-6 py-3 text-center text-sm font-bold text-white transition hover:bg-[#e82e53]"
+            >
+              Schedule a 1-on-1
+            </Link>
+          </div>
+
+          <p className="mt-4 text-xs text-gray-500">
+            Book, view and manage your coaching appointments.
+          </p>
+        </section>
 
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-[#141720] p-5">
           <div>
