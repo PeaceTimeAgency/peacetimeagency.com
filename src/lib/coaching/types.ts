@@ -102,3 +102,61 @@ export const DEFAULT_COACHING_SETTINGS = {
   bookingWindowDays: 30,
   bufferMinutes: 15,
 };
+
+export const COACHING_NOTE_SCHEMA_VERSION = 1;
+
+export const COACHING_NOTE_CATEGORIES = [
+  "general",
+  "analytics",
+  "content_strategy",
+  "technical_support",
+  "compliance",
+  "follow_up",
+] as const;
+
+export type CoachingNoteCategory =
+  (typeof COACHING_NOTE_CATEGORIES)[number];
+
+export const COACHING_NOTE_CATEGORY_LABELS:
+  Record<CoachingNoteCategory, string> = {
+    general: "General Coaching",
+    analytics: "Analytics Review",
+    content_strategy: "Content Strategy",
+    technical_support: "Technical Support",
+    compliance: "Compliance",
+    follow_up: "Follow-up",
+  };
+
+export interface CoachingNote {
+  schemaVersion: number;
+  id: string;
+
+  tiktokCreatorId: string;
+  internalCreatorId: string;
+
+  authorStaffId: string;
+  authorDisplayName: string;
+  authorRole:
+    | "owner"
+    | "general_manager"
+    | "manager";
+
+  category: CoachingNoteCategory;
+
+  notes: string;
+  actionItems?: string;
+
+  sharedWithCreator: boolean;
+
+  appointmentId?: string;
+
+  createdAt: string;
+  updatedAt: string;
+
+  version: number;
+}
+
+export const COACHING_NOTE_LIMITS = {
+  notesMaxLength: 5000,
+  actionItemsMaxLength: 2000,
+} as const;
