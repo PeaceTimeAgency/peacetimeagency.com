@@ -134,7 +134,7 @@ function validateDuration(
   }
 }
 
-function validateDateRange(
+export function validateDateRange(
   startAt: string,
   endAt: string
 ) {
