@@ -30,6 +30,30 @@ export function hasAgencyWideAccess(
   );
 }
 
+export function hasAgencyWideCreatorAccess(
+  account: StaffPermissionAccount
+): boolean {
+  return (
+    hasAgencyWideAccess(account) ||
+    (
+      hasActiveStaffAccess(account) &&
+      account.role === "education_manager"
+    )
+  );
+}
+
+export function canAccessCreatorOperations(
+  account: StaffPermissionAccount
+): boolean {
+  return (
+    hasAgencyWideCreatorAccess(account) ||
+    (
+      hasActiveStaffAccess(account) &&
+      account.role === "manager"
+    )
+  );
+}
+
 export function canAccessManagementGroup(
   account: StaffPermissionAccount,
   group: string
@@ -38,7 +62,7 @@ export function canAccessManagementGroup(
     return false;
   }
 
-  if (hasAgencyWideAccess(account)) {
+  if (hasAgencyWideCreatorAccess(account)) {
     return true;
   }
 

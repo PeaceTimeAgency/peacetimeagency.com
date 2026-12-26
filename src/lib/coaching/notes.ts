@@ -47,6 +47,7 @@ async function authorizeCoachingNotes(
     (
       staff.role !== "owner" &&
       staff.role !== "general_manager" &&
+      staff.role !== "education_manager" &&
       staff.role !== "manager"
     )
   ) {
@@ -173,7 +174,9 @@ export async function createCoachingNote(
 
     authorStaffId: staff.id,
     authorDisplayName: staff.displayName,
-    authorRole: staff.role,
+    authorRole: staff.role === "recruiter"
+      ? (() => { throw new Error("Unauthorized coaching role."); })()
+      : staff.role,
 
     category: input.category,
     notes: input.notes.trim(),
@@ -260,7 +263,7 @@ export async function createCoachingNote(
       if not allowed then return -1 end
 
     elseif staff.role ~= 'owner' and
-      staff.role ~= 'general_manager'
+      staff.role ~= 'general_manager' and staff.role ~= 'education_manager'
     then return -1 end
 
     for i = 6, 7 do

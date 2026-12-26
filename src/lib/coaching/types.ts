@@ -139,7 +139,8 @@ export interface CoachingNote {
   authorRole:
     | "owner"
     | "general_manager"
-    | "manager";
+    | "manager"
+    | "education_manager";
 
   category: CoachingNoteCategory;
 

@@ -73,6 +73,8 @@ export async function getStaffDirectory(): Promise<
     owner: 0,
     general_manager: 1,
     manager: 2,
+    education_manager: 3,
+    recruiter: 4,
   };
 
   return directory.sort(

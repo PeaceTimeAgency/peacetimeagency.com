@@ -1,4 +1,5 @@
 import "server-only";
+import type { StaffRole } from "@/lib/staff/types";
 import { randomUUID } from "node:crypto";
 import { getCoachingDatabase, getCoachingKeys } from "./db";
 import { getCoachingSchedule } from "./schedules";
@@ -16,12 +17,12 @@ export interface ReservationContext {
   creatorSessionVersion: number;
   creatorSessionExpiresAt: number;
   staffSessionVersion: number;
-  staffRole: "owner" | "general_manager" | "manager";
+  staffRole: StaffRole;
 }
 
 export interface StaffReservationActor {
   id: string;
-  role: "owner" | "general_manager" | "manager";
+  role: StaffRole;
   sessionVersion: number;
 }
 
@@ -38,7 +39,7 @@ export async function reserveCreatorAppointment(
   staffActor?: StaffReservationActor
 ): Promise<CoachingAppointment> {
   if (staffActor && (!replacement || !/^[a-z0-9_-]{3,64}$/.test(staffActor.id) ||
-      !["owner", "general_manager", "manager"].includes(staffActor.role) ||
+      !["owner", "general_manager", "manager", "education_manager"].includes(staffActor.role) ||
       !Number.isSafeInteger(staffActor.sessionVersion))) {
     throw new Error("Invalid rescheduling request.");
   }
@@ -146,7 +147,7 @@ export async function reserveCreatorAppointment(
         if group == ctx.managementGroup then allowed = true end
       end
       if not allowed then return -2 end
-    elseif staff.role ~= 'owner' and staff.role ~= 'general_manager' then return -2 end
+    elseif staff.role ~= 'owner' and staff.role ~= 'general_manager' and staff.role ~= 'education_manager' then return -2 end
     if byStaff then
       local acting = read(KEYS[13])
       if not acting or acting.id ~= actor.id or acting.accessStatus ~= "active" or acting.role ~= actor.role or acting.sessionVersion ~= actor.sessionVersion then return -2 end
@@ -157,7 +158,7 @@ export async function reserveCreatorAppointment(
           if group == ctx.managementGroup then allowed = true end
         end
         if not allowed then return -2 end
-      elseif acting.role ~= "owner" and acting.role ~= "general_manager" then return -2 end
+      elseif acting.role ~= "owner" and acting.role ~= "general_manager" and acting.role ~= "education_manager" then return -2 end
       if a.createdByRole ~= "staff" or a.createdById ~= acting.id then return -2 end
     elseif a.createdByRole ~= "creator" or a.createdById ~= a.internalCreatorId then return -2 end
     for i = 9, 10 do

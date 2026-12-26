@@ -8,7 +8,7 @@ import {
 } from "@/lib/staff/auth";
 import { getAgencyRoster } from "@/lib/roster/db";
 import {
-  hasAgencyWideAccess,
+  hasAgencyWideCreatorAccess,
   canAccessManagementGroup,
 } from "@/lib/staff/permissions";
 export const dynamic = "force-dynamic";
@@ -26,6 +26,8 @@ export const metadata: Metadata = {
 const ROLE_LABELS = {
   owner: "Agency Owner",
   general_manager: "General Manager",
+  education_manager: "Education & Monetization Manager",
+  recruiter: "Recruiter",
   manager: "Manager",
 };
 
@@ -36,7 +38,49 @@ export default async function StaffDashboardPage() {
     redirect("/staff/login");
   }
 
-const agencyWide = hasAgencyWideAccess(staff);
+if (staff.role === "recruiter") {
+    return (
+      <main className="min-h-screen bg-[#08090e] px-4 pb-20 pt-36 text-white">
+        <div className="mx-auto max-w-5xl">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-primary">
+            Peace Time Agency | Recruiting Portal
+          </p>
+          <h1 className="text-3xl font-bold">
+            Welcome back, {staff.displayName}
+          </h1>
+          <p className="mt-3 text-sm text-gray-400">
+            Recruiter
+          </p>
+          <section className="mt-8 rounded-2xl border border-white/10 bg-[#11141d] p-6">
+            <h2 className="text-xl font-semibold">
+              Your Recruiting Performance
+            </h2>
+            <p className="mt-3 text-sm text-gray-400">
+              View your recruiting performance, new creators and invitation statistics.
+            </p>
+
+            <Link
+              href="/staff/recruiting"
+              className="mt-5 inline-flex rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-black"
+            >
+              Open Recruiting Center
+            </Link>
+          </section>
+          <form action={async () => {
+            "use server";
+            await logoutStaff();
+            redirect("/staff/login");
+          }}>
+            <button className="mt-6 rounded-xl border border-white/10 px-5 py-3 text-sm">
+              Sign Out
+            </button>
+          </form>
+        </div>
+      </main>
+    );
+  }
+
+  const agencyWide = hasAgencyWideCreatorAccess(staff);
 
   let roster: Awaited<
     ReturnType<typeof getAgencyRoster>
@@ -117,6 +161,13 @@ const creators = (roster?.creators ?? []).filter(
 
 <div className="flex flex-wrap items-center gap-3">
   
+<Link
+  href="/staff/recruiting"
+  className="rounded-xl border border-primary/30 bg-primary/10 px-5 py-3 text-sm font-semibold text-primary hover:bg-primary/20"
+>
+  Recruiting Center
+</Link>
+
 <Link
   href="/staff/analytics"
   prefetch={false}

@@ -32,7 +32,7 @@ export default async function CoachingAvailabilityPage() {
 
   if (
     staff.accessStatus !== "active" ||
-    !["owner", "general_manager", "manager"]
+    !["owner", "general_manager", "manager", "education_manager"]
       .includes(staff.role)
   ) {
     notFound();

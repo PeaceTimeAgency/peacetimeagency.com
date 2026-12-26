@@ -30,7 +30,7 @@ export async function updateStaffAppointmentStatus(
   if (
     !staff ||
     staff.accessStatus !== "active" ||
-    !["owner", "general_manager", "manager"].includes(
+    !["owner", "general_manager", "manager", "education_manager"].includes(
       staff.role
     )
   ) {
@@ -154,7 +154,7 @@ export async function updateStaffAppointmentStatus(
       end
 
     elseif staff.role ~= 'owner' and
-           staff.role ~= 'general_manager' then
+           staff.role ~= 'general_manager' and staff.role ~= 'education_manager' then
 
       return -1
 

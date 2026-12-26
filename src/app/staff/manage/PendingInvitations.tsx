@@ -210,7 +210,11 @@ export default function PendingInvitations() {
                     <p>
                       {invitation.role === "general_manager"
                         ? "General Manager"
-                        : "Manager"}
+                        : invitation.role === "education_manager"
+                          ? "Education & Monetization Manager"
+                          : invitation.role === "recruiter"
+                            ? "Recruiter"
+                            : "Manager"}
                     </p>
                   </div>
 
@@ -221,7 +225,11 @@ export default function PendingInvitations() {
                     <p>
                       {invitation.role === "general_manager"
                         ? "Agency-wide"
-                        : invitation.managementGroups.join(", ")}
+                        : invitation.role === "education_manager"
+                          ? "Agency-wide coaching"
+                          : invitation.role === "recruiter"
+                            ? "Personal recruiting"
+                            : invitation.managementGroups.join(", ")}
                     </p>
                   </div>
 

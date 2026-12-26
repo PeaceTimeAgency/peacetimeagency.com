@@ -198,10 +198,12 @@ export default async function StaffCreatorAnalyticsPage({
           </p>
         </header>
 
-        <CreatorAccountAccess
+        {["owner", "general_manager", "manager"].includes(staff.role) && (
+          <CreatorAccountAccess
           key={creatorId}
           tiktokCreatorId={creatorId}
         />
+        )}
 
         
         {status === "identity_required" ? (

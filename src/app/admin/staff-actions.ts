@@ -106,7 +106,7 @@ export async function bootstrapStaffOwnerAction(
 export async function inviteStaffAction(
   username: string,
   displayName: string,
-  role: "general_manager" | "manager",
+  role: "general_manager" | "manager" | "education_manager" | "recruiter",
   managementGroups: string[]
 ) {
   try {
@@ -122,7 +122,9 @@ export async function inviteStaffAction(
 
     if (
       role !== "general_manager" &&
-      role !== "manager"
+      role !== "manager" &&
+      role !== "education_manager" &&
+      role !== "recruiter"
     ) {
       throw new Error("Invalid staff role.");
     }

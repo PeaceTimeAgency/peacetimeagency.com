@@ -41,7 +41,7 @@ function validStaffAccount(
     typeof value.displayName === "string" &&
     value.displayName.trim().length > 0 &&
     value.displayName.length <= 100 &&
-    ["owner", "general_manager", "manager"]
+    ["owner", "general_manager", "manager", "education_manager", "recruiter"]
       .includes(value.role) &&
     ["active", "suspended", "removed"]
       .includes(value.accessStatus) &&
@@ -158,7 +158,7 @@ export async function setStaffAccessStatus(
     if not targetRaw then return -2 end
     local target = cjson.decode(targetRaw)
     if target.id ~= ARGV[2] or target.id == owner.id or
-       (target.role ~= "manager" and target.role ~= "general_manager") then
+       (target.role ~= "manager" and target.role ~= "general_manager" and target.role ~= "education_manager" and target.role ~= "recruiter") then
       return -2
     end
     if target.accessStatus ~= ARGV[3] then return -3 end

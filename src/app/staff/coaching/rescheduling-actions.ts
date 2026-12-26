@@ -58,6 +58,7 @@ async function requireStaff() {
     ![
       "owner",
       "general_manager",
+      "education_manager",
       "manager",
     ].includes(staff.role)
   ) {

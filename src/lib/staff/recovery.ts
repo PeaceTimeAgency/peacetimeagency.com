@@ -22,7 +22,7 @@ const targetGuard = `
   if not raw then return 0 end
   local account = cjson.decode(raw)
   if account.id ~= ARGV[1] or account.accessStatus ~= 'active' or
-     (account.role ~= 'manager' and account.role ~= 'general_manager') or
+     (account.role ~= 'manager' and account.role ~= 'general_manager' and account.role ~= 'education_manager' and account.role ~= 'recruiter') or
      type(account.sessionVersion) ~= 'number' or account.sessionVersion < 0 or
      account.sessionVersion ~= math.floor(account.sessionVersion) or
      account.sessionVersion >= 9007199254740991 then return 0 end
@@ -46,7 +46,7 @@ export async function createStaffRecovery(staffId: string) {
     if not raw then return 0 end
     local account = cjson.decode(raw)
     if account.id ~= ARGV[3] or account.accessStatus ~= 'active' or
-       (account.role ~= 'manager' and account.role ~= 'general_manager') or
+       (account.role ~= 'manager' and account.role ~= 'general_manager' and account.role ~= 'education_manager' and account.role ~= 'recruiter') or
        type(account.sessionVersion) ~= 'number' then return 0 end
     local count = redis.call('INCR', KEYS[5])
     if count == 1 then redis.call('EXPIRE', KEYS[5], 900) end

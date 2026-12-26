@@ -1,6 +1,11 @@
 
 "use server";
 
+import {
+  updateStaffRole,
+  type EditableStaffRole,
+} from "@/lib/staff/role-management";
+
 import { getStaffSession } from "@/lib/staff/auth";
 import { getStaffDatabase } from "@/lib/staff/db";
 import { setStaffAccessStatus, validStaffId } from "@/lib/staff/accounts";
@@ -88,7 +93,7 @@ export async function getStaffManagementGroupsAction() {
 export async function inviteStaffAction(
   username: string,
   displayName: string,
-  role: "general_manager" | "manager",
+  role: "general_manager" | "manager" | "education_manager" | "recruiter",
   managementGroups: string[]
 ) {
   try {
@@ -109,7 +114,9 @@ export async function inviteStaffAction(
 
     if (
       role !== "general_manager" &&
-      role !== "manager"
+      role !== "manager" &&
+      role !== "education_manager" &&
+      role !== "recruiter"
     ) {
       return {
         success: false as const,
@@ -364,4 +371,30 @@ export async function revokeStaffRecoveryAction(staffId: string) {
       error: "Unable to revoke staff recovery link.",
     };
   }
+}
+
+
+export async function updateStaffRoleAction(
+  staffId: string,
+  expectedUpdatedAt: string,
+  role: EditableStaffRole,
+  managementGroups: string[]
+) {
+  try {
+    await updateStaffRole(
+      staffId,
+      expectedUpdatedAt,
+      role,
+      managementGroups
+    );
+  } catch {
+    return {
+      success: false as const,
+      error: "Unable to update staff role. Refresh and verify the selected permissions.",
+    };
+  }
+
+  revalidatePath("/staff/manage");
+
+  return { success: true as const };
 }

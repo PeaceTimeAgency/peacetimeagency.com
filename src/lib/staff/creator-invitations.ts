@@ -12,7 +12,11 @@ const INVITATION_TTL = 48 * 60 * 60;
 async function resolveTarget(tiktokCreatorId: string) {
   const staff = await getStaffSession();
 
-  if (!staff || staff.accessStatus !== "active") {
+  if (
+    !staff ||
+    staff.accessStatus !== "active" ||
+    !["owner", "general_manager", "manager"].includes(staff.role)
+  ) {
     throw new Error("Staff authorization required.");
   }
 
