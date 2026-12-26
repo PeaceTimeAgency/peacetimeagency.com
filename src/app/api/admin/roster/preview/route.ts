@@ -233,7 +233,7 @@ if (!origin || origin !== trustedOrigin) {
       .update(buffer)
       .digest("hex");
 
-    const canConfirm = isNewerExport && missingCreators.length === 0;
+    const canConfirm = isNewerExport;
 
     if (operation === "confirm") {
       const reviewed = await redis.get<{
@@ -246,7 +246,14 @@ if (!origin || origin !== trustedOrigin) {
         return respond({ error: "Preview expired or changed. Preview again." }, 409);
       }
       if (!canConfirm) {
-        return respond({ error: "Import blocked: outdated export or missing creators." }, 409);
+        return respond({ error: "Import blocked: outdated export." }, 409);
+      }
+
+      if (missingCreators.length > 0 &&
+          request.headers.get("x-roster-approve-removals") !== "true") {
+        return respond({
+          error: "Explicit approval of missing creator removals is required.",
+        }, 409);
       }
       const snapshot = await saveAgencyRoster(parsed, reviewed.expectedImportId);
       return respond({ success: true, roster: snapshot });
