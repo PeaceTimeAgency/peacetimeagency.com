@@ -1,6 +1,14 @@
 
 "use client";
 
+const scopeLabels = {
+  general_manager: "Agency-wide operational access",
+  education_manager: "Agency-wide education and coaching",
+  recruiter: "Personal recruiting access",
+  manager: "Assigned management groups",
+};
+
+
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import {
@@ -13,7 +21,7 @@ export default function InviteStaff() {
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [role, setRole] = useState<
-    "general_manager" | "manager"
+    "general_manager" | "manager" | "education_manager" | "recruiter"
   >("manager");
 
   const [groups, setGroups] = useState<string[]>([]);
@@ -107,7 +115,11 @@ export default function InviteStaff() {
     const scope =
       role === "general_manager"
         ? "Agency-wide operational access"
-        : selected.join(", ");
+        : role === "education_manager"
+          ? "Agency-wide education and coaching access"
+          : role === "recruiter"
+            ? "Personal recruiting access"
+            : selected.join(", ");
 
     if (
       !window.confirm(
@@ -187,7 +199,7 @@ export default function InviteStaff() {
           </h2>
 
           <p className="mt-2 text-sm text-gray-400">
-            Invite authorized agency managers.
+            Invite authorized agency staff.
           </p>
         </div>
 
@@ -344,9 +356,7 @@ export default function InviteStaff() {
                   disabled={busy}
                   onChange={(event) => {
                     setRole(
-                      event.target.value === "general_manager"
-                        ? "general_manager"
-                        : "manager"
+                      event.target.value as typeof role
                     );
 
                     setSelected([]);
@@ -360,20 +370,24 @@ export default function InviteStaff() {
                   <option value="general_manager">
                     General Manager
                   </option>
+                  <option value="education_manager">
+                    Education &amp; Monetization Manager
+                  </option>
+                  <option value="recruiter">
+                    Recruiter
+                  </option>
                 </select>
               </div>
 
-              {role === "general_manager" ? (
+              {role !== "manager" ? (
                 <div className="rounded-xl border border-primary/20 bg-primary/5 p-4">
                   <p className="font-medium text-primary">
-                    Agency-wide operational access
+                    {scopeLabels[role]}
                   </p>
 
                   <p className="mt-2 text-sm text-gray-400">
-                    General Managers can access all
-                    agency management groups.
-                    Staff administration remains
-                    restricted to the owner.
+                    Staff administration remains restricted to the owner.
+                    Recruiters cannot access private creator records.
                   </p>
                 </div>
               ) : (

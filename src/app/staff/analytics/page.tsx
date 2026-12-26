@@ -26,6 +26,10 @@ export default async function StaffAnalyticsPage() {
     redirect("/staff/login");
   }
 
+  if (staff.role === "recruiter") {
+    redirect("/staff/dashboard");
+  }
+
   const directory = await getStaffAnalyticsDirectory()
     .catch(() => null);
 

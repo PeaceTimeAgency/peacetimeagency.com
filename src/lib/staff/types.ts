@@ -2,7 +2,9 @@
 export type StaffRole =
   | "owner"
   | "general_manager"
-  | "manager";
+  | "manager"
+  | "education_manager"
+  | "recruiter";
 
 export type StaffAccessStatus =
   | "active"

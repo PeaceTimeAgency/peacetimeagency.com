@@ -5,7 +5,7 @@ import { getStaffSession } from "@/lib/staff/auth";
 import { getStaffAccountById } from "@/lib/staff/accounts";
 
 import {
-  hasAgencyWideAccess,
+  hasAgencyWideCreatorAccess,
   canAccessManagementGroup,
 } from "@/lib/staff/permissions";
 
@@ -57,6 +57,7 @@ async function authorizeStaffRescheduling(
     (
       staff.role !== "owner" &&
       staff.role !== "general_manager" &&
+      staff.role !== "education_manager" &&
       staff.role !== "manager"
     )
   ) {
@@ -86,7 +87,7 @@ async function authorizeStaffRescheduling(
   if (
     !appointment ||
     (
-      !hasAgencyWideAccess(staff) &&
+      !hasAgencyWideCreatorAccess(staff) &&
       appointment.staffId !== staff.id
     )
   ) {
@@ -143,6 +144,7 @@ async function authorizeStaffRescheduling(
     (
       manager.role !== "owner" &&
       manager.role !== "general_manager" &&
+      manager.role !== "education_manager" &&
       manager.role !== "manager"
     ) ||
     !canAccessManagementGroup(manager, group)

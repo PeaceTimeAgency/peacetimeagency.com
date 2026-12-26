@@ -10,7 +10,7 @@ import {
 } from "@/lib/staff/accounts";
 
 import {
-  hasAgencyWideAccess,
+  hasAgencyWideCreatorAccess,
   canAccessManagementGroup,
 } from "@/lib/staff/permissions";
 
@@ -75,6 +75,7 @@ export async function getStaffCoachingCalendar(
     ![
       "owner",
       "general_manager",
+      "education_manager",
       "manager",
     ].includes(staff.role)
   ) {
@@ -99,7 +100,7 @@ export async function getStaffCoachingCalendar(
   }
 
   const agencyWide =
-    hasAgencyWideAccess(staff);
+    hasAgencyWideCreatorAccess(staff);
 
   const [roster, appointments] =
     await Promise.all([

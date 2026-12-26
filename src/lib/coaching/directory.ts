@@ -50,6 +50,8 @@ const ROLE_ORDER: Record<StaffRole, number> = {
   owner: 0,
   general_manager: 1,
   manager: 2,
+  education_manager: 3,
+  recruiter: 4,
 };
 
 export async function getCreatorCoachingManagers():

@@ -55,7 +55,7 @@ export async function createStaffInvitation(
   }
 
   if (
-    !["owner", "general_manager", "manager"]
+    !["owner", "general_manager", "manager", "education_manager", "recruiter"]
       .includes(input.role)
   ) {
     throw new Error("Invalid staff role.");
@@ -280,7 +280,9 @@ export async function validateStaffInvitation(
 
   return (
     invitation.role === "general_manager" ||
-    invitation.role === "manager"
+    invitation.role === "manager" ||
+    invitation.role === "education_manager" ||
+    invitation.role === "recruiter"
   );
 }
 
@@ -350,7 +352,9 @@ export async function activateStaffAccount(
         return 0
       end
     elseif invite.role == "general_manager"
-      or invite.role == "manager" then
+      or invite.role == "manager"
+      or invite.role == "education_manager"
+      or invite.role == "recruiter" then
 
       local ownerId = redis.call("GET", KEYS[4])
 
@@ -478,7 +482,7 @@ export async function revokeStaffInvitation(
     local invite = cjson.decode(raw)
     if invite.username ~= ARGV[2]
       or invite.issuedBy ~= ARGV[1]
-      or (invite.role ~= "manager" and invite.role ~= "general_manager") then
+      or (invite.role ~= "manager" and invite.role ~= "general_manager" and invite.role ~= "education_manager" and invite.role ~= "recruiter") then
       return -1
     end
     redis.call("DEL", KEYS[3])
@@ -503,7 +507,7 @@ export interface PendingStaffInvitation {
   staffId: string;
   username: string;
   displayName: string;
-  role: "general_manager" | "manager";
+  role: "general_manager" | "manager" | "education_manager" | "recruiter";
   managementGroups: string[];
   createdAt: string;
   expiresAt: number;
@@ -564,6 +568,8 @@ export async function getPendingStaffInvitations(
           and (
             invite.role == "manager"
             or invite.role == "general_manager"
+            or invite.role == "education_manager"
+            or invite.role == "recruiter"
           ) then
 
           table.insert(pending, {

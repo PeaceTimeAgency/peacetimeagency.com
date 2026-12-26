@@ -25,6 +25,8 @@ interface Props {
 const ROLE_LABELS = {
   owner: "Agency Owner",
   general_manager: "General Manager",
+  education_manager: "Education & Monetization Manager",
+  recruiter: "Recruiter",
   manager: "Creator Manager",
 } as const;
 

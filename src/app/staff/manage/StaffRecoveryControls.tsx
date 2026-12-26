@@ -6,7 +6,7 @@ import { createStaffRecoveryAction, revokeStaffRecoveryAction } from "./actions"
 type Props = {
   id: string;
   displayName: string;
-  role: "owner" | "general_manager" | "manager";
+  role: "owner" | "general_manager" | "manager" | "education_manager" | "recruiter";
   accessStatus: "active" | "suspended" | "removed";
 };
 

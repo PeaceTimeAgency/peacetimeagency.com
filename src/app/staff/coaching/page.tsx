@@ -102,6 +102,7 @@ export default async function StaffCoachingPage({
     ![
       "owner",
       "general_manager",
+      "education_manager",
       "manager",
     ].includes(staff.role)
   ) {
@@ -183,7 +184,8 @@ export default async function StaffCoachingPage({
 
           <p className="mt-2 text-sm leading-relaxed text-gray-400">
             {staff.role === "owner" ||
-            staff.role === "general_manager"
+            staff.role === "general_manager" ||
+            staff.role === "education_manager"
               ? "You have agency-wide oversight of coaching appointments across all management teams."
               : "View your coaching appointments with creators within your assigned management groups."}
           </p>

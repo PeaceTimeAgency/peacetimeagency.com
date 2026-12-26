@@ -75,7 +75,7 @@ export async function saveStaffAnalytics(
         end
       end
       if not allowed then return {-1, 0} end
-    elseif staff.role ~= 'owner' and staff.role ~= 'general_manager' then
+    elseif staff.role ~= 'owner' and staff.role ~= 'general_manager' and staff.role ~= 'education_manager' then
       return {-1, 0}
     end
     local forward = read(KEYS[3])

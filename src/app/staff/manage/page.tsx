@@ -10,6 +10,10 @@ import InviteStaff from "./InviteStaff";
 import PendingInvitations from "./PendingInvitations";
 import StaffAccessControls from "./StaffAccessControls";
 import StaffRecoveryControls from "./StaffRecoveryControls";
+import StaffRoleControls from "./StaffRoleControls";
+import RecruitingIdentityControls from "./RecruitingIdentityControls";
+import { getRecruitingIdentities } from "@/lib/recruiting/identity";
+
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -26,6 +30,8 @@ const ROLE_LABELS = {
   owner: "Agency Owner",
   general_manager: "General Manager",
   manager: "Manager",
+  education_manager: "Education & Monetization Manager",
+  recruiter: "Recruiter",
 };
 
 const STATUS_LABELS = {
@@ -53,6 +59,16 @@ export default async function StaffManagementPage() {
   > = [];
 
   let unavailable = false;
+
+  let recruitingIdentities: Record<string, string> = {};
+  let recruitingUnavailable = false;
+
+  try {
+    recruitingIdentities = await getRecruitingIdentities();
+  } catch {
+    recruitingUnavailable = true;
+  }
+
 
   try {
     directory = await getStaffDirectory();
@@ -190,7 +206,11 @@ export default async function StaffManagementPage() {
                     {account.role === "manager"
                       ? account.managementGroups.join(", ") ||
                         "No assigned groups"
-                      : "Agency-wide"}
+                      : account.role === "recruiter"
+                        ? "Personal recruiting"
+                        : account.role === "education_manager"
+                          ? "Agency-wide coaching"
+                          : "Agency-wide"}
                   </p>
                 </div>
 
@@ -212,6 +232,29 @@ export default async function StaffManagementPage() {
   displayName={account.displayName}
   role={account.role}
   accessStatus={account.accessStatus}
+/>
+
+{recruitingUnavailable ? (
+  <p className="mt-2 text-xs text-amber-400">
+    Recruiting identities temporarily unavailable.
+  </p>
+) : (
+  <RecruitingIdentityControls
+    key={`recruiting:${account.id}:${recruitingIdentities[account.id] ?? ""}`}
+    staffId={account.id}
+    email={recruitingIdentities[account.id] ?? ""}
+    accessStatus={account.accessStatus}
+  />
+)}
+
+<StaffRoleControls
+  key={`role:${account.id}:${account.updatedAt}`}
+  id={account.id}
+  displayName={account.displayName}
+  role={account.role}
+  accessStatus={account.accessStatus}
+  managementGroups={account.managementGroups}
+  updatedAt={account.updatedAt}
 />
 
 <StaffRecoveryControls
