@@ -87,7 +87,6 @@ export async function previewRecruitingImport(
     },
     canConfirm:
       matched.length > 0 &&
-      parsed.errors.length === 0 &&
-      unmatched.length === 0,
+      parsed.errors.length === 0,
   };
 }

@@ -62,7 +62,7 @@ export default function RecruitingImport({
     if (lock.current || !result?.preview.canConfirm) return;
 
     if (!window.confirm(
-      `Import ${result.preview.matched.length} staff records for ${start} through ${end}? Existing records for this exact period will be updated.`
+      `Import ${result.preview.matched.length} staff records for ${start} through ${end}? ${result.preview.unmatched.length} unmatched accounts will be skipped. Existing records for this exact period will be updated.`
     )) return;
 
     lock.current = true;
@@ -76,7 +76,7 @@ export default function RecruitingImport({
 
       if (response.success) {
         setMessage(
-          `Successfully saved ${response.savedRecords} staff recruiting records.`
+          `Successfully saved ${response.savedRecords} staff recruiting records. Skipped ${result.preview.unmatched.length} unmatched accounts.`
         );
         setResult(null);
         setRaw("");
@@ -234,11 +234,11 @@ export default function RecruitingImport({
           {data.unmatched.length > 0 && (
             <div className="mt-5 rounded-xl border border-amber-500/20 bg-amber-500/10 p-4">
               <h4 className="font-semibold text-amber-400">
-                Unmatched Backstage Accounts
+                Unmatched Backstage Accounts (Will Be Skipped)
               </h4>
 
               <p className="mt-2 text-sm text-gray-400">
-                Link these emails to active staff accounts in Staff Management.
+                These accounts will be skipped during this import. Link them in Staff Management and import the report again to include their statistics.
               </p>
 
               {data.unmatched.map((row) => (
@@ -270,7 +270,7 @@ export default function RecruitingImport({
             onClick={confirm}
             className="mt-4 rounded-xl bg-green-600 px-5 py-3 text-sm font-semibold text-white disabled:opacity-40"
           >
-            {busy ? "Processing..." : "Confirm Import"}
+            {busy ? "Processing..." : `Import ${data.matched.length} Matched Records`}
           </button>
         </div>
       )}
