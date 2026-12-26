@@ -56,6 +56,7 @@ export default function RosterDashboard() {
   const [importing, setImporting] = useState(false);
   const [savedCount, setSavedCount] = useState<number | null>(null);
   const [expired, setExpired] = useState(false);
+  const [approveRemovals, setApproveRemovals] = useState(false);
   const busy = useRef(false);
   const [preview, setPreview] =
     useState<RosterPreview | null>(null);
@@ -222,6 +223,7 @@ export default function RosterDashboard() {
 
   function selectFile(selected: File | null) {
     if (busy.current) return;
+    setApproveRemovals(false);
     setIssued(null);
     setRecovery(null);
     setSavedCount(null);
@@ -258,6 +260,7 @@ export default function RosterDashboard() {
 
   async function previewRoster() {
     if (!file || busy.current) return;
+    setApproveRemovals(false);
     busy.current = true;
     setSavedCount(null);
     setExpired(false);
@@ -317,12 +320,15 @@ export default function RosterDashboard() {
 
   async function confirmRoster() {
     if (!file || !preview?.previewToken || !preview.canConfirm ||
-        !preview.isNewerExport || preview.missingCreatorCount > 0 ||
+        !preview.isNewerExport || (preview.missingCreatorCount > 0 && !approveRemovals) ||
         expired || savedCount !== null || busy.current) return;
 
     if (!window.confirm(
       `Save ${preview.creatorCount} creator records to the private agency roster? ` +
-      `Review all warnings before continuing. ${preview.warnings.length} warning(s).`
+      `Review all warnings before continuing. ${preview.warnings.length} warning(s).` +
+      (preview.missingCreatorCount > 0
+        ? ` This removes ${preview.missingCreatorCount} missing creator(s) from the active roster.`
+        : "")
     )) return;
 
     busy.current = true;
@@ -339,6 +345,7 @@ export default function RosterDashboard() {
           "X-Roster-Filename": encodeURIComponent(file.name),
           "X-Roster-Operation": "confirm",
           "X-Roster-Preview-Token": preview.previewToken,
+          "X-Roster-Approve-Removals": String(approveRemovals),
         },
         body: file,
       });
@@ -599,6 +606,20 @@ export default function RosterDashboard() {
                   </p>
                 ))}
               </div>
+              <label className="mt-4 flex items-start gap-3 text-sm text-amber-200">
+                <input
+                  type="checkbox"
+                  checked={approveRemovals}
+                  disabled={importing || loading || expired || !preview.isNewerExport}
+                  onChange={(event) => setApproveRemovals(event.target.checked)}
+                  className="mt-1"
+                />
+                <span>
+                  I have reviewed all {preview.missingCreatorCount} missing creator(s)
+                  and approve their removal from the active agency roster.
+                  Historical analytics and coaching records will be retained.
+                </span>
+              </label>
             </div>
           )}
 
@@ -841,7 +862,7 @@ export default function RosterDashboard() {
           {preview && <div className="rounded-xl border border-white/10 bg-white/5 p-4">
             <button
               type="button"
-              disabled={loading || importing || expired || savedCount !== null || !preview.canConfirm || !preview.previewToken || !preview.isNewerExport || preview.missingCreatorCount > 0}
+              disabled={loading || importing || expired || savedCount !== null || !preview.canConfirm || !preview.previewToken || !preview.isNewerExport || (preview.missingCreatorCount > 0 && !approveRemovals)}
               onClick={confirmRoster}
               className="flex items-center gap-2 rounded-xl bg-primary px-5 py-3 font-bold disabled:opacity-50 disabled:cursor-not-allowed"
             >
@@ -852,7 +873,7 @@ export default function RosterDashboard() {
             <p className="mt-3 text-xs text-white/50">
               {savedCount !== null ? "Import complete. The roster is stored privately." :
                 expired ? "Preview again before importing." :
-                preview.missingCreatorCount > 0 ? "Import blocked until missing creators are reviewed." :
+                preview.missingCreatorCount > 0 && !approveRemovals ? "Approve missing creator removals before importing." :
                 !preview.isNewerExport ? "This export is not newer than the stored roster." :
                 !preview.canConfirm || !preview.previewToken ? "Confirmation unavailable. Preview again." :
                 "Review the creator records and warnings before saving. Preview confirmation expires shortly."}
