@@ -110,6 +110,10 @@ export async function getTikTokProfile(accessToken: string): Promise<TikTokProfi
  */
 export async function fetchTikTokLiveStatus(handle: string) {
   const username = handle.startsWith('@') ? handle.slice(1) : handle;
+  if (!/^[a-zA-Z0-9_.]{1,24}$/.test(username)) {
+    return { isLive: false, viewerCount: 0 };
+  }
+
   const url = `https://www.tiktok.com/@${username}/live`;
 
   try {
@@ -120,6 +124,8 @@ export async function fetchTikTokLiveStatus(handle: string) {
         'Cache-Control': 'no-cache',
         'Pragma': 'no-cache'
       },
+      signal: AbortSignal.timeout(8000),
+      redirect: "error",
       next: { revalidate: 0 } // Disable Next.js fetch cache
     });
 

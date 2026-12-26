@@ -32,7 +32,7 @@ export default function EducationPage() {
           </p>
 
           <Link
-            href="/creator-portal"
+           href="/creator/login"
             className="inline-block bg-primary hover:opacity-90 text-white font-bold px-8 py-3 rounded-lg transition"
           >
             Creator Login

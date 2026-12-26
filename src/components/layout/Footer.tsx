@@ -5,6 +5,7 @@ const links = [
   { label: "Services", href: "/#services" },
   { label: "Community", href: "/#community" },
   { label: "FAQ", href: "/#faq" },
+  { label: "Staff Login", href: "/staff/login" },
 ];
 
 import { SiteSettings } from "@/lib/creators-db";

@@ -5,10 +5,9 @@ import { Button } from "@/components/ui/Button";
 import { useState, useEffect } from "react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { motion, AnimatePresence } from "framer-motion";
-import { usePathname, useRouter } from "next/navigation";
-import { AuthModal } from "@/components/auth/AuthModal";
-import { getSession, signOutAction } from "@/app/actions/auth";
-import { Creator } from "@/lib/creators";
+import { usePathname } from "next/navigation";
+import { getCreatorNavigationSessionAction } from "@/app/creator/session-actions";
+import { getStaffNavigationSessionAction } from "@/app/staff/session-actions";
 
 const NAV_LINKS = [
   { name: "PTA Music", href: "/music" },
@@ -43,11 +42,10 @@ function MusicIcon() {
 export function Navigation() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [session, setSession] = useState<Creator | null>(null);
+  const [signedIn, setSignedIn] = useState(false);
+  const [staffSignedIn, setStaffSignedIn] = useState(false);
 
   const pathname = usePathname();
-  const router = useRouter();
   const isCardForm = pathname === "/cardform";
 
   useEffect(() => {
@@ -58,20 +56,36 @@ export function Navigation() {
   }, []);
 
   useEffect(() => {
+    let active = true;
+    let request = 0;
     async function fetchSession() {
-      const user = await getSession();
-      setSession(user);
+      const current = ++request;
+      try {
+        const [creator, staff] = await Promise.allSettled([
+          getCreatorNavigationSessionAction(),
+          getStaffNavigationSessionAction(),
+        ]);
+        if (active && current === request) {
+          setSignedIn(creator.status === "fulfilled" && creator.value);
+          setStaffSignedIn(staff.status === "fulfilled" && staff.value.signedIn);
+        }
+      } catch {
+        if (active && current === request) {
+          setSignedIn(false);
+          setStaffSignedIn(false);
+        }
+      }
     }
-    fetchSession();
+    void fetchSession();
+    window.addEventListener("focus", fetchSession);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", fetchSession);
+    };
   }, [pathname]);
 
-  const handleSignOut = async () => {
-    await signOutAction();
-    setSession(null);
-    setMobileMenuOpen(false);
-    router.refresh();
-    router.push('/creators');
-  };
+  const portalHref = signedIn ? "/creator/dashboard" : "/creator/login";
+  const portalLabel = signedIn ? (staffSignedIn ? "Creator Dashboard" : "My Dashboard") : "Creator Login";
 
   return (
     <>
@@ -101,28 +115,6 @@ export function Navigation() {
                 </span>
               </Link>
 
-              {session && (
-                <div className="hidden 2xl:flex items-center gap-2 pl-4 border-l border-white/10">
-                  <Link href="/creator-portal">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-white/70 hover:text-white hover:bg-white/5 font-bold"
-                    >
-                      Creator Portal
-                    </Button>
-                  </Link>
-
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleSignOut}
-                    className="text-white/40 hover:text-red-400 hover:bg-red-400/5 font-bold"
-                  >
-                    Sign Out
-                  </Button>
-                </div>
-              )}
             </div>
           ) : (
             <div className="flex-1" />
@@ -131,9 +123,7 @@ export function Navigation() {
           {/* Desktop Navigation */}
           {!isCardForm && (
             <nav
-              className={`hidden items-center gap-1 ${
-                session ? "2xl:flex" : "xl:flex"
-              }`}
+              className="hidden items-center gap-1 2xl:flex"
             >
               {NAV_LINKS.map((link) =>
                 link.href === "/music" ? (
@@ -179,9 +169,7 @@ export function Navigation() {
                   href="/music"
                   aria-label="Explore PTA Music"
                   onClick={() => setMobileMenuOpen(false)}
-                  className={`flex items-center gap-1 rounded-lg border border-violet-500/30 bg-violet-500/10 p-2 text-violet-300 hover:bg-violet-500/20 ${
-                    session ? "2xl:hidden" : "xl:hidden"
-                  }`}
+                  className={`flex items-center gap-1 rounded-lg border border-violet-500/30 bg-violet-500/10 p-2 text-violet-300 hover:bg-violet-500/20 2xl:hidden`}
                 >
                   <MusicIcon />
                   <span className="hidden sm:inline text-xs font-bold">
@@ -189,20 +177,28 @@ export function Navigation() {
                   </span>
                 </Link>
 
-                {session && (
-                  <div className="hidden 2xl:flex items-center gap-2 px-3 py-1 bg-white/5 rounded-full border border-white/10">
-                    <div className="w-2 h-2 rounded-full bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]" />
-                    <span className="max-w-[80px] truncate text-[10px] font-bold text-white/60 tracking-wider uppercase">
-                      {session.handle}
-                    </span>
-                  </div>
-                )}
+                <Link
+                  href={portalHref}
+                  prefetch={false}
+                  className="hidden 2xl:inline-flex h-9 items-center whitespace-nowrap rounded-lg border border-white/20 px-3 text-sm font-semibold text-white hover:bg-white/10"
+                >
+                  {portalLabel}
+                </Link>
 
+                {staffSignedIn ? (
+                  <Link
+                    href="/staff/dashboard"
+                    prefetch={false}
+                    className="hidden 2xl:inline-flex h-9 items-center whitespace-nowrap rounded-lg border border-primary/40 bg-primary/10 px-3 text-sm font-semibold text-white hover:bg-primary/20"
+                  >
+                    Staff Dashboard
+                  </Link>
+                ) : (
                 <Link
                   href="https://www.tiktok.com/t/ZMBaXxSD2/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={session ? "hidden 2xl:block" : "hidden xl:block"}
+                  className="hidden 2xl:block"
                 >
                   <Button
                     size="sm"
@@ -212,15 +208,15 @@ export function Navigation() {
                   </Button>
                 </Link>
 
+                )}
+
                 {/* Mobile Menu Button */}
                 <button
                   type="button"
                   aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
                   aria-expanded={mobileMenuOpen}
                   aria-controls="mobile-navigation"
-                  className={`p-2 text-white/70 hover:text-white transition-colors rounded-lg hover:bg-white/[0.04] ${
-                    session ? "2xl:hidden" : "xl:hidden"
-                  }`}
+                  className={`p-2 text-white/70 hover:text-white transition-colors rounded-lg hover:bg-white/[0.04] 2xl:hidden`}
                   onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
                 >
                   {mobileMenuOpen ? (
@@ -269,9 +265,7 @@ export function Navigation() {
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: "auto", opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
-              className={`overflow-hidden bg-[#0F1623]/95 backdrop-blur-xl border-b border-white/[0.06] ${
-                session ? "2xl:hidden" : "xl:hidden"
-              }`}
+              className={`overflow-hidden bg-[#0F1623]/95 backdrop-blur-xl border-b border-white/[0.06] 2xl:hidden`}
             >
               <nav className="flex max-h-[calc(100dvh-68px)] flex-col overflow-y-auto px-4 py-4 gap-2">
 
@@ -312,25 +306,26 @@ export function Navigation() {
                   )
                 )}
 
-                {session && (
-                  <div className="border-t border-white/10 pt-3">
+                <div className="border-t border-white/10 pt-3">
+                  <Link
+                    href={portalHref}
+                    prefetch={false}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block rounded-lg border border-white/20 px-4 py-3 text-sm font-bold text-white hover:bg-white/10"
+                  >
+                    {portalLabel}
+                  </Link>
+                  {staffSignedIn && (
                     <Link
-                      href="/creator-portal"
+                      href="/staff/dashboard"
+                      prefetch={false}
                       onClick={() => setMobileMenuOpen(false)}
-                      className="block rounded-lg px-4 py-3 text-sm font-bold text-white"
+                      className="mt-2 block rounded-lg border border-primary/40 bg-primary/10 px-4 py-3 text-sm font-bold text-white hover:bg-primary/20"
                     >
-                      Creator Portal
+                      Staff Dashboard
                     </Link>
-
-                    <button
-                      type="button"
-                      onClick={handleSignOut}
-                      className="w-full rounded-lg px-4 py-3 text-left text-sm font-bold text-red-400"
-                    >
-                      Sign Out
-                    </button>
-                  </div>
-                )}
+                  )}
+                </div>
 
                 <div className="pt-2 pb-1 border-t border-white/[0.06] mt-2">
                   <Link
@@ -350,10 +345,6 @@ export function Navigation() {
         </AnimatePresence>
       </header>
 
-      <AuthModal
-        isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-      />
     </>
   );
 }

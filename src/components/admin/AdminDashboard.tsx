@@ -14,14 +14,17 @@ import { ArticleEditModal } from "@/components/admin/ArticleEditModal";
 import { useAdminToast } from "@/components/admin/ui/AdminToast";
 import { AdminConfirm } from "@/components/admin/ui/AdminConfirm";
 import { GlobalSearch } from "@/components/admin/ui/GlobalSearch";
-import { getSiteSettingsAction } from "@/app/admin/actions";
+import { getSiteSettingsAction, getDatabaseStatusAction } from "@/app/admin/actions";
 import { SiteSettings } from "@/lib/creators-db";
-
+import AnalyticsDashboard from "./AnalyticsDashboard";
+import RosterDashboard from "./RosterDashboard";
+import CreatorInvitationControls from "../CreatorInvitationControls";
 export default function AdminDashboard() {
-  const [activeMainTab, setActiveMainTab] = useState<"creators" | "settings" | "news">("creators");
+const [activeMainTab, setActiveMainTab] = useState<"creators" | "settings" | "news" | "analytics" | "roster">("creators");
   const [creators, setCreators] = useState<Creator[]>([]);
   const [news, setNews] = useState<Article[]>([]);
   const [loading, setLoading] = useState(true);
+  const [databaseStatus, setDatabaseStatus] = useState<{ status: string; registryCount?: number; legacyCount?: number } | null>(null);
   const [search, setSearch] = useState("");
   const [editingCreator, setEditingCreator] = useState<Creator | null>(null);
   const [editingArticle, setEditingArticle] = useState<Article | null>(null);
@@ -46,6 +49,10 @@ export default function AdminDashboard() {
 
   const fetchData = async () => {
     setLoading(true);
+    setDatabaseStatus(null);
+    void getDatabaseStatusAction()
+      .then(setDatabaseStatus)
+      .catch(() => setDatabaseStatus({ status: "unavailable" }));
     try {
       const [creatorsData, settingsData] = await Promise.all([
         getCreatorsAction(),
@@ -131,7 +138,7 @@ export default function AdminDashboard() {
     c.name.toLowerCase().includes(search.toLowerCase()) || c.handle.toLowerCase().includes(search.toLowerCase())
   );
 
-  const isMockMode = creators.length > 0 && !creators[0].id.includes('-');
+  const databaseConnected = databaseStatus?.status === "connected";
 
   return (
     <div className="w-full min-h-[90vh] flex flex-col bg-[#05060F]/80 border border-white/10 rounded-[32px] overflow-hidden shadow-[0_0_50px_rgba(0,0,0,0.5)] relative">
@@ -179,6 +186,29 @@ export default function AdminDashboard() {
               <Newspaper className="w-3.5 h-3.5" />
               News
             </button>
+            
+<button
+    onClick={() => setActiveMainTab("analytics")}
+    className={`flex items-center gap-2 px-5 py-2 rounded-lg text-xs font-black uppercase tracking-widest transition-all ${
+        activeMainTab === "analytics"
+            ? "bg-white/10 text-white shadow-lg"
+            : "text-foreground-muted hover:text-white"
+    }`}
+>
+    <LayoutDashboard className="w-3.5 h-3.5" />
+    Analytics
+</button>
+<button
+  onClick={() => setActiveMainTab("roster")}
+  className={`flex items-center gap-2 px-5 py-2 rounded-lg text-xs font-black uppercase tracking-widest transition-all ${
+    activeMainTab === "roster"
+      ? "bg-white/10 text-white shadow-lg"
+      : "text-foreground-muted hover:text-white"
+  }`}
+>
+  <UserPlus className="w-3.5 h-3.5" />
+  Agency Roster
+</button>
             <button
               onClick={() => setActiveMainTab("settings")}
               className={`flex items-center gap-2 px-5 py-2 rounded-lg text-xs font-black uppercase tracking-widest transition-all ${
@@ -238,7 +268,7 @@ export default function AdminDashboard() {
           <button
             onClick={activeMainTab === "creators" ? fetchData : undefined}
             disabled={loading}
-            className={`h-11 w-11 flex items-center justify-center border border-white/10 rounded-xl bg-white/5 hover:bg-white/10 disabled:opacity-50 transition-all ${(activeMainTab === "settings" || activeMainTab === "news") && "hidden"}`}
+            className={`h-11 w-11 flex items-center justify-center border border-white/10 rounded-xl bg-white/5 hover:bg-white/10 disabled:opacity-50 transition-all ${(activeMainTab !== "creators") && "hidden"}`}
           >
             <RefreshCcw className={`w-4 h-4 text-foreground-muted ${loading ? "animate-spin" : ""}`} />
           </button>
@@ -261,22 +291,20 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* Mock Mode Alert */}
-      {isMockMode && (
-        <motion.div 
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: "auto", opacity: 1 }}
-          className="bg-accent/10 border-b border-accent/20 px-8 py-2.5 flex items-center justify-between"
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-2 h-2 rounded-full bg-accent animate-ping" />
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-accent">
-              Mock Mode Active <span className="mx-2 text-white/20">|</span> Local Persistence Only
-            </p>
-          </div>
-          <p className="text-[9px] text-accent/60 font-medium">Redis credentials not found in environment.</p>
-        </motion.div>
-      )}
+      {/* Server-side database connectivity */}
+      <div role="status" className={`border-b px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 ${databaseConnected ? "bg-green-500/10 border-green-500/20 text-green-400" : "bg-accent/10 border-accent/20 text-accent"}`}>
+        <div className="flex items-center gap-3">
+          <div className="w-2 h-2 rounded-full bg-current" />
+          <p className="text-[10px] font-black uppercase tracking-[0.2em]">
+            {!databaseStatus ? "Checking database" : databaseConnected ? "Redis connected" : databaseStatus.status === "unconfigured" ? "Redis not configured" : "Database unavailable"}
+          </p>
+        </div>
+        <p className="text-[10px] font-medium">
+          {databaseConnected
+            ? `Registry: ${databaseStatus?.registryCount ?? 0} | Legacy: ${databaseStatus?.legacyCount ?? 0} | Storage source not verified`
+            : !databaseStatus ? "Checking server connection..." : "Verify server configuration before saving data."}
+        </p>
+      </div>
 
       {/* ── Main Content Area ── */}
       <div className="flex-1 flex flex-col min-h-0 relative z-10 overflow-hidden">
@@ -304,7 +332,29 @@ export default function AdminDashboard() {
                 setEditingArticle={setEditingArticle} 
               />
             </motion.div>
-          ) : (
+  
+) : activeMainTab === "analytics" ? (
+    <motion.div
+        key="analytics"
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -20 }}
+        className="flex-1 min-h-0 overflow-auto"
+    >
+          <AnalyticsDashboard creators={creators} />
+    </motion.div>
+) : activeMainTab === "roster" ? (
+    <motion.div
+        key="roster"
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -20 }}
+        className="flex-1 min-h-0 overflow-auto"
+    >
+        <RosterDashboard />
+    </motion.div>
+) : (
+
             <motion.div
               key="creators"
               initial={{ opacity: 0, x: -20 }}
@@ -363,7 +413,10 @@ export default function AdminDashboard() {
                           </div>
                         </div>
                       </div>
-
+<CreatorInvitationControls
+  creatorId={creator.id}
+  disabled={!databaseConnected || loading || saving}
+/>
                       <div className="absolute right-4 top-4 flex flex-col gap-2 opacity-0 group-hover:opacity-100 transition-all duration-300 translate-x-2 group-hover:translate-x-0">
                         <button
                           onClick={() => setEditingCreator(creator)}

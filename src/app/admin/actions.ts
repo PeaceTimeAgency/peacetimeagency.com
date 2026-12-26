@@ -1,165 +1,423 @@
+
 "use server";
 
 import { cookies, headers } from "next/headers";
 import { redis } from "@/lib/redis";
 import { Creator } from "@/lib/creators";
-import { 
-  getCreatorsFromDb, 
-  saveCreatorsToDb, 
-  getSiteSettingsFromDb, 
-  saveSiteSettingsToDb, 
+import {
+  getCreatorsFromDb,
+  saveCreatorsToDb,
+  getSiteSettingsFromDb,
+  saveSiteSettingsToDb,
   SiteSettings,
   getNewsFromDb,
   saveNewsToDb
 } from "@/lib/creators-db";
 import { Article } from "@/lib/news";
-import { CreatorSchema, ArticleSchema, SiteSettingsSchema } from "@/lib/validation";
+import {
+  CreatorSchema,
+  ArticleSchema,
+  SiteSettingsSchema
+} from "@/lib/validation";
 import { z } from "zod";
-import { timingSafeEqual } from "node:crypto";
+import {
+  timingSafeEqual,
+  randomBytes,
+  createHash,
+  createHmac
+} from "node:crypto";
 
-const SESSIONCookieName = "admin_session_pta";
+// ADMIN AUTHENTICATION CONFIGURATION
+
+const SESSION_DURATION = 60 * 60 * 24;
+const RATE_LIMIT_WINDOW = 60 * 15;
+const MAX_IP_ATTEMPTS = 10;
+const MAX_GLOBAL_ATTEMPTS = 100;
+
+function getAuthConfig() {
+  const namespace = process.env.PTA_ANALYTICS_NAMESPACE;
+  const password = process.env.ADMIN_PIN;
+
+  if (
+    namespace !== "development" &&
+    namespace !== "production"
+  ) {
+    return null;
+  }
+
+  if (
+    !process.env.UPSTASH_REDIS_REST_URL ||
+    !process.env.UPSTASH_REDIS_REST_TOKEN ||
+    !password ||
+    password.length < 20 ||
+    password.length > 128
+  ) {
+    return null;
+  }
+
+  return {
+    namespace,
+    password,
+    cookieName: `pta_admin_session_${namespace}`,
+    keyPrefix: `pta:${namespace}:auth`
+  };
+}
+
+function secureCompare(a: string, b: string) {
+  const hashA = createHash("sha256").update(a).digest();
+  const hashB = createHash("sha256").update(b).digest();
+
+  return timingSafeEqual(hashA, hashB);
+}
+
+function sessionSignature(
+  sessionId: string,
+  password: string,
+  namespace: string
+) {
+  return createHmac("sha256", password)
+    .update(`pta:admin:${namespace}:${sessionId}`)
+    .digest("hex");
+}
+
+function validSessionId(value: string) {
+  return /^[a-f0-9]{64}$/.test(value);
+}
+
+async function incrementRateLimit(key: string) {
+return await redis.eval<number[], number>(
+    `
+      local attempts = redis.call("INCR", KEYS[1])
+      if attempts == 1 or redis.call("TTL", KEYS[1]) < 0 then
+        redis.call("EXPIRE", KEYS[1], ARGV[1])
+      end
+      return attempts
+    `,
+    [key],
+    [RATE_LIMIT_WINDOW]
+  );
+}
+
+// ADMIN LOGIN
 
 export async function loginWithPin(pin: string) {
-  if (!process.env.UPSTASH_REDIS_REST_URL || !process.env.UPSTASH_REDIS_REST_TOKEN) {
-    return { error: "Authentication service unavailable." };
+  const config = getAuthConfig();
+
+  if (!config) {
+    return {
+      error: "Authentication service unavailable."
+    };
   }
+
+  if (
+    typeof pin !== "string" ||
+    pin.length < 20 ||
+    pin.length > 128
+  ) {
+    return { error: "Invalid password." };
+  }
+
   const headerList = await headers();
-  const ip = headerList.get("x-forwarded-for")?.split(',')[0] || "unknown";
-  const rateLimitKey = `login_attempts:${ip}`;
 
-  // Simple Rate Limiting
+  const ip =
+    headerList
+      .get("x-forwarded-for")
+      ?.split(",")[0]
+      ?.trim() || "unknown";
+
+  const ipHash = createHash("sha256")
+    .update(ip)
+    .digest("hex");
+
+  const ipRateKey =
+    `${config.keyPrefix}:attempts:ip:${ipHash}`;
+
+  const globalRateKey =
+    `${config.keyPrefix}:attempts:global`;
+
   try {
-    const attempts = await redis.incr(rateLimitKey);
-    if (attempts === 1) {
-      await redis.expire(rateLimitKey, 60 * 15); // 15 minute window
+    const globalAttempts =
+      await incrementRateLimit(globalRateKey);
+
+    if (globalAttempts > MAX_GLOBAL_ATTEMPTS) {
+      return {
+        error: "Too many attempts. Try again later."
+      };
     }
-    if (attempts > 10) {
-      return { error: "Too many attempts. Locked for 15 minutes." };
+
+    const ipAttempts =
+      await incrementRateLimit(ipRateKey);
+
+    if (ipAttempts > MAX_IP_ATTEMPTS) {
+      return {
+        error: "Too many attempts. Try again later."
+      };
     }
-  } catch (e) {
-    console.error("Rate limit check failed", e);
-    return { error: "Authentication service unavailable." };
+  } catch {
+    console.error("[AUTH] Rate limit check failed.");
+
+    return {
+      error: "Authentication service unavailable."
+    };
   }
 
-  const correctPin = process.env.ADMIN_PIN;
-  
-  console.log(`[AUTH] Login attempt received.`);
-  
-  if (!correctPin || typeof pin !== "string" || Buffer.byteLength(pin) !== Buffer.byteLength(correctPin) || !timingSafeEqual(Buffer.from(pin), Buffer.from(correctPin))) {
-    console.error("[AUTH] PIN mismatch");
-    return { error: "Invalid PIN" };
+  if (!secureCompare(pin, config.password)) {
+    console.warn("[AUTH] Invalid credentials.");
+
+    return { error: "Invalid password." };
   }
 
-  // Clear rate limit on success
-  try { await redis.del(rateLimitKey); } catch(e) {}
+  const sessionId = randomBytes(32).toString("hex");
 
-  const sessionId = crypto.randomUUID();
-  try {
-    await redis.setex(`admin_session:${sessionId}`, 60 * 60 * 24, "valid");
-  } catch (error) {
-    console.error("Admin session creation failed", error);
-    return { error: "Authentication service unavailable." };
-  }
+  const signature = sessionSignature(
+    sessionId,
+    config.password,
+    config.namespace
+  );
 
   const cookieStore = await cookies();
-  cookieStore.set(SESSIONCookieName, sessionId, {
+
+  const previousSession =
+    cookieStore.get(config.cookieName)?.value;
+
+  try {
+    if (
+      previousSession &&
+      validSessionId(previousSession)
+    ) {
+      await redis.del(
+        `${config.keyPrefix}:session:${previousSession}`
+      );
+    }
+
+    await redis.setex(
+      `${config.keyPrefix}:session:${sessionId}`,
+      SESSION_DURATION,
+      signature
+    );
+  } catch {
+    console.error("[AUTH] Session creation failed.");
+
+    return {
+      error: "Authentication service unavailable."
+    };
+  }
+
+  cookieStore.set(config.cookieName, sessionId, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: true,
     sameSite: "lax",
     path: "/",
-    maxAge: 60 * 60 * 24, // 24 hours
+    maxAge: SESSION_DURATION
   });
 
+  console.log("[AUTH] Admin login successful.");
+
   return { success: true };
 }
+
+// ADMIN LOGOUT
 
 export async function logout() {
+  const config = getAuthConfig();
   const cookieStore = await cookies();
-  const sessionId = cookieStore.get(SESSIONCookieName)?.value;
-  if (sessionId) {
-    await redis.del(`admin_session:${sessionId}`);
+
+  if (!config) {
+    cookieStore.delete("pta_admin_session_development");
+    cookieStore.delete("pta_admin_session_production");
+    cookieStore.delete("admin_session_pta");
+
+    return { success: false };
   }
-  cookieStore.delete(SESSIONCookieName);
-  return { success: true };
+
+  const sessionId =
+    cookieStore.get(config.cookieName)?.value;
+
+  let revoked = true;
+
+  try {
+    if (sessionId && validSessionId(sessionId)) {
+      await redis.del(
+        `${config.keyPrefix}:session:${sessionId}`
+      );
+    }
+  } catch {
+    revoked = false;
+    console.error("[AUTH] Session revocation failed.");
+  } finally {
+    cookieStore.delete(config.cookieName);
+    cookieStore.delete("admin_session_pta");
+  }
+
+  return { success: revoked };
 }
 
+// ADMIN SESSION VALIDATION
+
 export async function checkSession() {
+  const config = getAuthConfig();
+
+  if (!config) return false;
+
   const cookieStore = await cookies();
-  const sessionId = cookieStore.get(SESSIONCookieName)?.value;
-  if (!sessionId) return false;
 
-  const redisUrl = process.env.UPSTASH_REDIS_REST_URL;
-  const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+  const sessionId =
+    cookieStore.get(config.cookieName)?.value;
 
-  // If we are missing Redis, we can't verify the session against a database.
-  // In development, we'll allow the session to be valid if the cookie exists.
-  if (!(redisUrl && redisToken)) {
-      return false;
+  if (!sessionId || !validSessionId(sessionId)) {
+    return false;
   }
 
   try {
-    const isValid = await redis.get(`admin_session:${sessionId}`);
-    return isValid === "valid";
-  } catch (e) {
+    const storedSignature = await redis.get<string>(
+      `${config.keyPrefix}:session:${sessionId}`
+    );
+
+    if (typeof storedSignature !== "string") {
+      return false;
+    }
+
+    const expectedSignature = sessionSignature(
+      sessionId,
+      config.password,
+      config.namespace
+    );
+
+    return secureCompare(
+      storedSignature,
+      expectedSignature
+    );
+  } catch {
     return false;
   }
 }
 
-// Server actions for data manipulation
+// CREATOR MANAGEMENT
+
 export async function getCreatorsAction() {
   const isAdmin = await checkSession();
+
   if (!isAdmin) throw new Error("Unauthorized");
+
   return await getCreatorsFromDb();
 }
 
-export async function saveCreatorsAction(creators: Creator[]) {
+export async function saveCreatorsAction(
+  creators: Creator[]
+) {
   const isAdmin = await checkSession();
+
   if (!isAdmin) throw new Error("Unauthorized");
-  
-  // Zod Validation
+
   try {
     z.array(CreatorSchema).parse(creators);
-    if (!(await saveCreatorsToDb(creators))) return { error: "Database save failed." };
+
+    console.log("[CREATOR SAVE] Validation passed");
+
+    if (!(await saveCreatorsToDb(creators))) {
+      console.error("[CREATOR SAVE] Database save failed");
+
+      return { error: "Database save failed." };
+    }
+
+    console.log("[CREATOR SAVE] Successfully saved");
+
     return { success: true };
-  } catch (err: any) {
-    return { error: "Validation failed: " + err.message };
+  } catch {
+    console.error("[CREATOR SAVE] Save failed.");
+
+    return { error: "Creator save failed." };
   }
 }
+
+// SITE SETTINGS MANAGEMENT
 
 export async function getSiteSettingsAction() {
   const isAdmin = await checkSession();
+
   if (!isAdmin) throw new Error("Unauthorized");
+
   return await getSiteSettingsFromDb();
 }
 
-export async function saveSiteSettingsAction(settings: SiteSettings) {
+export async function saveSiteSettingsAction(
+  settings: SiteSettings
+) {
   const isAdmin = await checkSession();
+
   if (!isAdmin) throw new Error("Unauthorized");
-  
+
   try {
     SiteSettingsSchema.parse(settings);
-    if (!(await saveSiteSettingsToDb(settings))) return { error: "Database save failed." };
+
+    if (!(await saveSiteSettingsToDb(settings))) {
+      return { error: "Database save failed." };
+    }
+
     return { success: true };
-  } catch (err: any) {
-    return { error: "Validation failed: " + err.message };
+  } catch {
+    return { error: "Site settings save failed." };
   }
 }
 
+// NEWS MANAGEMENT
+
 export async function getNewsAction() {
   const isAdmin = await checkSession();
+
   if (!isAdmin) throw new Error("Unauthorized");
+
   return await getNewsFromDb();
 }
 
 export async function saveNewsAction(news: Article[]) {
   const isAdmin = await checkSession();
+
   if (!isAdmin) throw new Error("Unauthorized");
-  
+
   try {
     z.array(ArticleSchema).parse(news);
-    if (!(await saveNewsToDb(news))) return { error: "Database save failed." };
+
+    if (!(await saveNewsToDb(news))) {
+      return { error: "Database save failed." };
+    }
+
     return { success: true };
-  } catch (err: any) {
-    return { error: "Validation failed: " + err.message };
+  } catch {
+    return { error: "News save failed." };
+  }
+}
+export async function getDatabaseStatusAction() {
+  if (!(await checkSession())) {
+    throw new Error("Unauthorized");
+  }
+
+  if (
+    !process.env.UPSTASH_REDIS_REST_URL ||
+    !process.env.UPSTASH_REDIS_REST_TOKEN
+  ) {
+    return { status: "unconfigured" };
+  }
+
+  try {
+    const registry = await redis.get<string[]>(
+      "pta:creators_registry"
+    );
+
+    const legacy = await redis.get<Creator[]>(
+      "pta:creators_list"
+    );
+
+    return {
+      status: "connected",
+      registryCount: Array.isArray(registry)
+        ? registry.length
+        : 0,
+      legacyCount: Array.isArray(legacy)
+        ? legacy.length
+        : 0,
+    };
+  } catch {
+    return { status: "unavailable" };
   }
 }

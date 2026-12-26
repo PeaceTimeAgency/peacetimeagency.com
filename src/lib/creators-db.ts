@@ -1,3 +1,4 @@
+import "server-only";
 import { redis } from './redis';
 import { Creator, creators as defaultCreators } from './creators';
 import { Article, defaultArticles } from './news';
@@ -13,6 +14,7 @@ const MOCK_DB_PATH = path.join(process.cwd(), 'mock-db.json');
 
 // Helper to handle local file-based mock DB for dev testing
 function getMockDb() {
+  if (process.env.NODE_ENV === "production") return {};
   if (fs.existsSync(MOCK_DB_PATH)) {
     try {
       return JSON.parse(fs.readFileSync(MOCK_DB_PATH, 'utf-8'));
@@ -24,70 +26,70 @@ function getMockDb() {
 }
 
 function saveMockDb(data: any) {
+  if (process.env.NODE_ENV === "production") return;
   const current = getMockDb();
   fs.writeFileSync(MOCK_DB_PATH, JSON.stringify({ ...current, ...data }, null, 2));
 }
 
-export async function getCreatorsFromDb(): Promise<Creator[]> {
-  const ensurePasswords = (creators: Creator[]) => {
-    return creators.map(c => ({
-      ...c,
-      password: c.password || '1234',
-      mediaAssets: c.mediaAssets || []
-    }));
+// Explicit public projection, including nested profile fields.
+function pick(value: unknown, keys: string[]): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const source = value as Record<string, unknown>;
+  return Object.fromEntries(keys.filter(key => Object.prototype.hasOwnProperty.call(source, key)).map(key => [key, source[key]]));
+}
+
+function publicCreator(creator: Creator): Creator {
+  const result = pick(creator, ["id", "name", "handle", "title", "description", "image", "category", "tags", "tier", "liveUrl", "images", "accentColor", "mediaAssets", "backgroundUrl", "backgroundContrast"]);
+  const nested = {
+    stats: ["followers", "avgWatchTime", "peakCCV", "totalLikes"],
+    socials: ["tiktok", "instagram", "twitter", "youtube", "discord", "twitch", "steam", "website", "x", "threads", "facebook"],
+    embeds: ["youtube", "spotify", "tiktok"],
+    customization: ["fontFamily", "bgAnimation", "themeColor"],
+    automation: ["youtubeChannelId", "instagramUsername", "autoUpdateContent"],
+    seo: ["metaTitle", "metaDescription"],
+    countdown: ["targetDate", "label"],
+    abTest: ["enabled", "altBio", "altImage"],
   };
-
-  try {
-    // 1. Try granular keys first
-    const registry = await redis.get<string[]>(CREATORS_REGISTRY_KEY);
-    if (registry && Array.isArray(registry)) {
-      const creators = await Promise.all(
-        registry.map(id => redis.get<Creator>(`${CREATOR_PREFIX}${id}`))
-      );
-      const validCreators = creators.filter((c): c is Creator => c !== null);
-      if (validCreators.length > 0) return ensurePasswords(validCreators);
-    }
-
-    // 2. Fallback to legacy single-key if registry empty
-    const data = await redis.get<Creator[]>(REDIS_KEY);
-    if (data && Array.isArray(data)) {
-      return ensurePasswords(data);
-    }
-    
-    // 3. Fallback to file-based mock DB
-    const mockDb = getMockDb();
-    if (mockDb.creators && Array.isArray(mockDb.creators)) {
-      return ensurePasswords(mockDb.creators);
-    }
-    
-    return ensurePasswords(defaultCreators);
-  } catch (error) {
-    console.error('Error fetching creators from Redis:', error);
-    const mockDb = getMockDb();
-    const creators = mockDb.creators || defaultCreators;
-    return ensurePasswords(creators);
+  for (const [key, fields] of Object.entries(nested)) {
+    const value = creator[key as keyof Creator];
+    if (value !== undefined) result[key] = pick(value, fields);
   }
+  if (Array.isArray(creator.customLinks)) result.customLinks = creator.customLinks.map(link => pick(link, ["label", "url"]));
+  result.mediaAssets = creator.mediaAssets || [];
+  return result as unknown as Creator;
+}
+
+export async function getCreatorsFromDb(): Promise<Creator[]> {
+  try {
+    const registry = await redis.get<string[]>(CREATORS_REGISTRY_KEY);
+    if (Array.isArray(registry)) {
+      const creators = await Promise.all(registry.map(id => redis.get<Creator>(`${CREATOR_PREFIX}${id}`)));
+      if (creators.every((creator): creator is Creator => creator !== null)) return creators.map(publicCreator);
+      throw new Error("Incomplete creator registry.");
+    }
+    const data = await redis.get<Creator[]>(REDIS_KEY);
+    if (Array.isArray(data)) return data.map(publicCreator);
+  } catch {
+    console.error("[CREATORS] Database read failed.");
+  }
+  const mockDb = getMockDb();
+  return (Array.isArray(mockDb.creators) ? mockDb.creators as Creator[] : defaultCreators).map(publicCreator);
 }
 
 export async function saveCreatorsToDb(creators: Creator[]): Promise<boolean> {
-  // Update file-based mock
-  saveMockDb({ creators });
-  
   try {
-    // 1. Save registry (IDs)
-    const registry = creators.map(c => c.id);
-    await redis.set(CREATORS_REGISTRY_KEY, registry);
-
-    // 2. Save each creator granularly
-    await Promise.all(
-      creators.map(c => redis.set(`${CREATOR_PREFIX}${c.id}`, c))
-    );
-
-    // 3. Keep legacy key updated for compatibility during migration
-    await redis.set(REDIS_KEY, creators);
+    const safe = creators.map(publicCreator);
+    const registry = safe.map(c => c.id);
+    if (registry.some(id => typeof id !== "string" || !id.trim()) || new Set(registry).size !== registry.length) return false;
+    const transaction = redis.multi();
+    for (const creator of safe) transaction.set(`${CREATOR_PREFIX}${creator.id}`, creator);
+    transaction.set(CREATORS_REGISTRY_KEY, registry);
+    transaction.set(REDIS_KEY, safe);
+    await transaction.exec();
+    saveMockDb({ creators: safe });
     return true;
-  } catch (error) {
-    console.error('Error saving creators to Redis:', error);
+  } catch {
+    console.error("[CREATORS] Database save failed.");
     return false;
   }
 }
