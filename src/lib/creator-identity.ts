@@ -218,8 +218,8 @@ export async function isCreatorEligible(internalId: string): Promise<boolean> {
     const roster = await getAgencyRoster();
     return !!roster && roster.creators.filter(c => c.tiktokCreatorId === link.tiktokCreatorId).length === 1;
   }
-  if (internalId.startsWith("tiktok:")) return false;
-  return (await readWebsiteIdentities()).some(c => c.id === internalId);
+  // Creator portal access requires an approved agency roster identity.
+  return false;
 }
 
 export async function resolveCreatorLoginHandle(handle: string): Promise<string | null> {
