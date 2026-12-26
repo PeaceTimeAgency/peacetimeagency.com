@@ -1,5 +1,6 @@
 
 import CoachingNotes from "@/app/staff/coaching/CoachingNotes";
+import CreatorAccountAccess from "./CreatorAccountAccess";
 import { getStaffCoachingNotes } from "@/lib/coaching/notes";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -196,6 +197,12 @@ export default async function StaffCreatorAnalyticsPage({
             Assigned staff: {creator.managerIdentity ?? "Unassigned"}
           </p>
         </header>
+
+        <CreatorAccountAccess
+          key={creatorId}
+          tiktokCreatorId={creatorId}
+        />
+
         
         {status === "identity_required" ? (
           <section className="rounded-2xl border border-white/10 bg-[#141720] p-6">

@@ -120,9 +120,25 @@ export default function CreatorLoginPage() {
           </button>
         </form>
 
-        <p className="mt-6 text-center text-xs leading-relaxed text-gray-500">
-          Need access or forgot your password?
-          Contact your creator manager.
+        <div className="mt-8 rounded-xl border border-white/10 bg-[#0d0f14] p-5 text-center">
+          <h3 className="text-sm font-bold text-white">
+            Haven&apos;t activated your account yet?
+          </h3>
+
+          <p className="mt-3 text-sm leading-relaxed text-gray-400">
+            Contact your Peace Time Agency manager to receive
+            your private account activation link.
+          </p>
+
+          <p className="mt-3 text-xs leading-relaxed text-gray-500">
+            Creator accounts are invitation-only for your
+            security. Never share your activation link.
+          </p>
+        </div>
+
+        <p className="mt-5 text-center text-xs leading-relaxed text-gray-400">
+          Forgot your password? Contact your manager for
+          assistance with account recovery.
         </p>
 
         <div className="mt-8 border-t border-white/10 pt-6 text-center">
