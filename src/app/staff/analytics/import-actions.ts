@@ -86,7 +86,6 @@ export async function previewStaffAnalyticsImportAction(
   );
 
   const canConfirm =
-    result.errors.length === 0 &&
     newSessions.length > 0 &&
     result.sessions.length <= 1000;
 
@@ -150,12 +149,6 @@ export async function confirmStaffAnalyticsImportAction(
     target.internalId,
     timeZone
   );
-
-  if (result.errors.length > 0) {
-    throw new Error(
-      "Resolve import errors before saving."
-    );
-  }
 
   if (
     result.sessions.length === 0 ||

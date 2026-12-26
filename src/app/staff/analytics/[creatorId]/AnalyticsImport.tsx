@@ -35,11 +35,11 @@ export default function AnalyticsImport({ creatorId, username }: { creatorId: st
   }
   async function confirmImport() {
     if (lock.current || !preview?.canConfirm || !preview.previewToken || !preview.expiresAt || Date.now() >= preview.expiresAt) return;
-    if (!window.confirm(`Save ${preview.newSessionCount} previewed new sessions for @${username}? Verify that the copied data belongs to this creator.`)) return;
+    if (!window.confirm(`Save ${preview.newSessionCount} previewed new sessions for @${username}? Skip ${preview.errors.length} invalid rows? Verify that the copied data belongs to this creator.`)) return;
     lock.current = true; setBusy(true); setError(""); setMessage("");
     try {
       const result = await confirmStaffAnalyticsImportAction(creatorId, rawText, timeZone, preview.previewToken);
-      setMessage(`Saved ${result.inserted.toLocaleString()} sessions. Skipped ${result.duplicates.toLocaleString()} duplicates. Import reference: ${result.importId}`);
+      setMessage(`Saved ${result.inserted.toLocaleString()} sessions. Skipped ${result.duplicates.toLocaleString()} duplicates and ${preview.errors.length.toLocaleString()} invalid rows. Import reference: ${result.importId}`);
       setRawText(""); router.refresh();
     } catch { setError("Import could not be confirmed. Check saved sessions before retrying, then preview again."); }
     finally { setPreview(null); lock.current = false; setBusy(false); }
@@ -68,13 +68,14 @@ export default function AnalyticsImport({ creatorId, username }: { creatorId: st
         {preview && <div className="space-y-4 rounded-xl border border-border p-4">
           <h3 className="font-bold">Preview for @{preview.username}</h3>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[["Rows detected", preview.totalRows], ["New sessions", preview.newSessionCount], ["Already saved", preview.existingSessionCount], ["Repeated rows", preview.duplicateCount], ["Validation errors", preview.errors.length]].map(([label,value]) => <div key={label} className="rounded-xl border border-border p-3"><p className="text-xs text-foreground-muted">{label}</p><p className="text-xl font-bold">{value.toLocaleString()}</p></div>)}
+            {[["Rows detected", preview.totalRows], ["New sessions", preview.newSessionCount], ["Already saved", preview.existingSessionCount], ["Repeated rows", preview.duplicateCount], ["Skipped invalid rows", preview.errors.length]].map(([label,value]) => <div key={label} className="rounded-xl border border-border p-3"><p className="text-xs text-foreground-muted">{label}</p><p className="text-xl font-bold">{value.toLocaleString()}</p></div>)}
           </div>
           {preview.exceedsSessionLimit && <p role="alert">Too many sessions. Split the import into smaller batches.</p>}
-          {preview.errors.length > 0 && <div className="max-h-48 overflow-auto text-sm text-red-500">{preview.errors.map((item,i) => <p key={i}>Line {item.line}: {item.message}</p>)}</div>}
+          {preview.errors.length > 0 && <p className="text-sm text-amber-500">Invalid rows listed below will be skipped. Review them before confirming.</p>}
+          {preview.errors.length > 0 && <div className="max-h-48 overflow-auto text-sm text-amber-500">{preview.errors.map((item,i) => <p key={i}>Line {item.line}: {item.message}</p>)}</div>}
           {preview.sessions.length > 0 && <div className="max-h-80 overflow-auto"><table className="w-full whitespace-nowrap text-left text-sm"><thead><tr>{["Source start time","Duration (min)","Diamonds","Impressions","Viewers"].map(label => <th key={label} className="p-2">{label}</th>)}</tr></thead><tbody>{preview.sessions.map((s,i) => <tr key={`${s.startTime}:${i}`} className="border-t border-border"><td className="p-2">{s.sourceStartTime}</td><td className="p-2">{(s.durationSeconds/60).toFixed(1)}</td><td className="p-2">{s.diamonds.toLocaleString()}</td><td className="p-2">{s.impressions.toLocaleString()}</td><td className="p-2">{s.viewers.toLocaleString()}</td></tr>)}</tbody></table></div>}
           {preview.canConfirm && <p className="text-sm text-foreground-muted">{remaining > 0 ? `Confirmation expires in ${Math.floor(remaining/60)}:${String(remaining%60).padStart(2,"0")}` : "Preview expired. Preview again."}</p>}
-          {!preview.canConfirm && <p className="text-sm text-foreground-muted">No confirmation available. Resolve errors or provide new sessions.</p>}
+          {!preview.canConfirm && <p className="text-sm text-foreground-muted">No confirmation available. Provide valid new sessions within the import limit.</p>}
           <button type="button" disabled={busy || !preview.canConfirm || !preview.previewToken || remaining === 0} onClick={confirmImport} className="rounded-xl bg-green-700 px-5 py-3 font-bold text-white disabled:opacity-40">Confirm &amp; Save {preview.newSessionCount} Sessions</button>
         </div>}
       </div>
