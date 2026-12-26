@@ -26,6 +26,25 @@ export async function GET(req: NextRequest) {
 
     // 2. If no cache, perform real-time checks for all creators
     // We do this in parallel to keep response times reasonable
+    const acquired = await redis.set(
+      "live_creators_refresh_lock",
+      "locked",
+      { nx: true, ex: 60 }
+    );
+
+    if (!acquired) {
+      return NextResponse.json(
+        { status: "refreshing" },
+        {
+          status: 503,
+          headers: {
+            "Retry-After": "60",
+            "Cache-Control": "no-store"
+          }
+        }
+      );
+    }
+
     const creators = await getCreatorsFromDb();
     const liveChecks = await Promise.all(
       creators.map(async (creator) => {
@@ -38,7 +57,7 @@ export async function GET(req: NextRequest) {
             id: creator.id,
             username: creator.handle,
             displayName: creator.name,
-            viewerCount: viewerCount || Math.floor(Math.random() * 500) + 50, // Fallback random if scraping fails to get count
+            viewerCount: viewerCount, // Fallback random if scraping fails to get count
             category: creator.category,
             stream_title: `Live on TikTok!`,
           };
