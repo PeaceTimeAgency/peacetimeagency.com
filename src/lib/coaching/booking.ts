@@ -17,8 +17,12 @@ import {
 } from "@/lib/staff/accounts";
 
 import {
-  canAccessManagementGroup,
-} from "@/lib/staff/permissions";
+  canAccessAssignedCreator,
+} from "@/lib/assignments/permissions";
+
+import {
+  getCreatorAssignment,
+} from "@/lib/assignments/read";
 
 import {
   getAvailableCoachingSlots,
@@ -89,13 +93,17 @@ export async function authorizeCreatorBooking(
   }
 
   const creator = matches[0];
-  const managementGroup = creator.group;
+  const managementGroup = creator.group ?? "";
+
+  const assignment = await getCreatorAssignment(
+    creator.tiktokCreatorId
+  );
 
   if (
-    typeof managementGroup !== "string" ||
-    !canAccessManagementGroup(
+    !canAccessAssignedCreator(
       staff,
-      managementGroup
+      creator.group,
+      assignment
     )
   ) {
     throw new Error(

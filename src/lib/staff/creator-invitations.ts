@@ -3,7 +3,10 @@ import "server-only";
 import { randomBytes, createHash } from "node:crypto";
 import { getStaffDatabase } from "./db";
 import { getStaffSession } from "./auth";
-import { canAccessManagementGroup } from "./permissions";
+import { canAccessAssignedCreator } from "@/lib/assignments/permissions";
+import { getCreatorAssignment } from "@/lib/assignments/read";
+import { getAssignmentDatabase } from "@/lib/assignments/db";
+import { ASSIGNMENT_AUTHORIZATION_LUA } from "@/lib/assignments/authorization-lua";
 import { getAgencyRoster } from "@/lib/roster/db";
 import { getApprovedIdentityByTikTokId } from "@/lib/creator-identity";
 
@@ -37,7 +40,11 @@ async function resolveTarget(tiktokCreatorId: string) {
 
   const creator = matches[0];
 
-  if (!canAccessManagementGroup(staff, creator.group ?? "")) {
+  const assignment = await getCreatorAssignment(
+    tiktokCreatorId
+  );
+
+  if (!canAccessAssignedCreator(staff, creator.group, assignment)) {
     throw new Error("Creator access denied.");
   }
 
@@ -135,6 +142,9 @@ export async function issueStaffCreatorInvitation(
   const { redis, prefix: staffPrefix } =
     getStaffDatabase();
 
+  const { assignmentsKey } =
+    getAssignmentDatabase();
+
   const { staff, roster, namespace } = target;
   const creatorId = target.identity.internalId;
   const encoded = encodeURIComponent(creatorId);
@@ -164,6 +174,8 @@ export async function issueStaffCreatorInvitation(
     number
   >(
     `
+    ${ASSIGNMENT_AUTHORIZATION_LUA}
+
     local staffRaw = redis.call("GET", KEYS[1])
     if not staffRaw then return -1 end
 
@@ -197,20 +209,15 @@ export async function issueStaffCreatorInvitation(
 
     if matches ~= 1 then return -2 end
 
-    if staff.role == "manager" then
-      local allowed = false
-
-      for _, group in ipairs(staff.managementGroups) do
-        if group == creator.group then
-          allowed = true
-        end
-      end
-
-      if not allowed then return -1 end
-    elseif staff.role ~= "owner" and
-           staff.role ~= "general_manager" then
+    if staff.role ~= "owner" and
+       staff.role ~= "general_manager" and
+       staff.role ~= "manager" then
       return -1
     end
+
+    if not canAccessAssignedCreator(
+      staff, creator, KEYS[10]
+    ) then return -1 end
 
     local forwardRaw = redis.call("GET", KEYS[3])
     local reverseRaw = redis.call("GET", KEYS[4])
@@ -279,6 +286,7 @@ export async function issueStaffCreatorInvitation(
       `${authPrefix}:staff-invite-limit:${staff.id}`,
       `${authPrefix}:creator-invite-limit:${encoded}`,
       `${authPrefix}:staff-invite-limit:agency`,
+      assignmentsKey,
     ],
     [
       staff.id,

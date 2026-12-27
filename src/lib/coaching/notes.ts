@@ -3,7 +3,10 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { getStaffSession } from "@/lib/staff/auth";
-import { canAccessManagementGroup } from "@/lib/staff/permissions";
+import { canAccessAssignedCreator } from "@/lib/assignments/permissions";
+import { getCreatorAssignment } from "@/lib/assignments/read";
+import { getAssignmentDatabase } from "@/lib/assignments/db";
+import { ASSIGNMENT_AUTHORIZATION_LUA } from "@/lib/assignments/authorization-lua";
 import { getAgencyRoster } from "@/lib/roster/db";
 import {
   getApprovedIdentityByTikTokId,
@@ -73,13 +76,16 @@ async function authorizeCoachingNotes(
       creator.tiktokCreatorId === tiktokCreatorId
   ) ?? [];
 
-  const group = matches[0]?.group;
+  const group = matches[0]?.group ?? "";
+
+  const assignment = await getCreatorAssignment(
+    tiktokCreatorId
+  );
 
   if (
     !roster ||
     matches.length !== 1 ||
-    typeof group !== "string" ||
-    !canAccessManagementGroup(staff, group)
+    !canAccessAssignedCreator(staff, group, assignment)
   ) {
     throw new Error("Creator unavailable.");
   }
@@ -200,6 +206,7 @@ export async function createCoachingNote(
     getCoachingDatabase();
 
   const keys = getCoachingKeys(prefix);
+  const { assignmentsKey } = getAssignmentDatabase();
   const ns = process.env.PTA_ANALYTICS_NAMESPACE;
 
   const audit = {
@@ -214,6 +221,7 @@ export async function createCoachingNote(
 
   const result = await redis.eval<string[], number>(
     `
+    ${ASSIGNMENT_AUTHORIZATION_LUA}
     local function read(key)
       local raw = redis.call('GET', key)
       if not raw then return nil end
@@ -239,32 +247,24 @@ export async function createCoachingNote(
     then return -1 end
 
     local count = 0
+    local rosterCreator = nil
 
     for _, creator in ipairs(roster.creators) do
       if creator.tiktokCreatorId == note.tiktokCreatorId then
-        if creator.group ~= ctx.group then
+        local currentGroup = type(creator.group) == 'string' and creator.group or ''
+        if currentGroup ~= ctx.group then
           return -1
         end
+        rosterCreator = creator
         count = count + 1
       end
     end
 
     if count ~= 1 then return -1 end
 
-    if staff.role == 'manager' then
-      local allowed = false
-
-      for _, group in ipairs(staff.managementGroups or {}) do
-        if group == ctx.group then
-          allowed = true
-        end
-      end
-
-      if not allowed then return -1 end
-
-    elseif staff.role ~= 'owner' and
-      staff.role ~= 'general_manager' and staff.role ~= 'education_manager'
-    then return -1 end
+    if not canAccessAssignedCreator(
+      staff, rosterCreator, KEYS[10]
+    ) then return -1 end
 
     for i = 6, 7 do
       local identity = read(KEYS[i])
@@ -323,6 +323,7 @@ export async function createCoachingNote(
       `pta:creator-identity:v1:${ns}:internal:${encodeURIComponent(identity.internalId)}`,
       keys.audit(id),
       keys.appointment(input.appointmentId ?? id),
+      assignmentsKey,
     ],
     [
       JSON.stringify(note),
@@ -392,6 +393,8 @@ export async function getStaffCoachingNotes(
 
     notes.push(note);
   }
+
+  await authorizeCoachingNotes(tiktokCreatorId);
 
   return notes;
 }

@@ -11,8 +11,19 @@ import {
 
 import {
   hasAgencyWideCreatorAccess,
-  canAccessManagementGroup,
 } from "@/lib/staff/permissions";
+
+import {
+  canAccessAssignedCreator,
+} from "@/lib/assignments/permissions";
+
+import {
+  getCreatorAssignments,
+} from "@/lib/assignments/read";
+
+import {
+  normalizeManagementGroup,
+} from "@/lib/assignments/types";
 
 import {
   getAgencyRoster,
@@ -102,7 +113,7 @@ export async function getStaffCoachingCalendar(
   const agencyWide =
     hasAgencyWideCreatorAccess(staff);
 
-  const [roster, appointments] =
+  const [roster, appointments, assignments] =
     await Promise.all([
       getAgencyRoster(),
       agencyWide
@@ -115,6 +126,7 @@ export async function getStaffCoachingCalendar(
             startAt,
             endAt
           ),
+      getCreatorAssignments(),
     ]);
 
   if (!roster) {
@@ -147,16 +159,16 @@ export async function getStaffCoachingCalendar(
         appointment.tiktokCreatorId
       );
 
-      if (
-        !creator ||
-        typeof creator.group !== "string"
-      ) {
+      if (!creator) {
         return false;
       }
 
-      return canAccessManagementGroup(
+      return canAccessAssignedCreator(
         staff,
-        creator.group
+        creator.group,
+        assignments.get(
+          creator.tiktokCreatorId
+        ) ?? null
       );
     });
 
@@ -220,8 +232,9 @@ export async function getStaffCoachingCalendar(
             creator?.username ??
             "Former Creator",
           managementGroup:
-            creator?.group ??
-            "Unavailable",
+            creator
+              ? normalizeManagementGroup(creator.group)
+              : "Unavailable",
           startAt: appointment.startAt,
           endAt: appointment.endAt,
           durationMinutes:

@@ -6,8 +6,15 @@ import { getStaffAccountById } from "@/lib/staff/accounts";
 
 import {
   hasAgencyWideCreatorAccess,
-  canAccessManagementGroup,
 } from "@/lib/staff/permissions";
+
+import {
+  canAccessAssignedCreator,
+} from "@/lib/assignments/permissions";
+
+import {
+  getCreatorAssignment,
+} from "@/lib/assignments/read";
 
 import { getAgencyRoster } from "@/lib/roster/db";
 
@@ -114,13 +121,16 @@ async function authorizeStaffRescheduling(
         appointment.tiktokCreatorId
     ) ?? [];
 
-  const group = matches[0]?.group;
+  const group = matches[0]?.group ?? "";
+
+  const assignment = await getCreatorAssignment(
+    appointment.tiktokCreatorId
+  );
 
   if (
     !roster ||
     matches.length !== 1 ||
-    typeof group !== "string" ||
-    !canAccessManagementGroup(staff, group)
+    !canAccessAssignedCreator(staff, group, assignment)
   ) {
     throw new Error(
       "Appointment unavailable."
@@ -147,7 +157,7 @@ async function authorizeStaffRescheduling(
       manager.role !== "education_manager" &&
       manager.role !== "manager"
     ) ||
-    !canAccessManagementGroup(manager, group)
+    !canAccessAssignedCreator(manager, group, assignment)
   ) {
     throw new Error(
       "Coaching manager unavailable."

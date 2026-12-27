@@ -2,7 +2,12 @@
 import "server-only";
 
 import { getStaffSession } from "@/lib/staff/auth";
-import { canAccessManagementGroup } from "@/lib/staff/permissions";
+import { canAccessAssignedCreator } from "@/lib/assignments/permissions";
+import {
+  getCreatorAssignment,
+  getCreatorAssignments,
+} from "@/lib/assignments/read";
+import { normalizeManagementGroup } from "@/lib/assignments/types";
 import { getAgencyRoster } from "@/lib/roster/db";
 import { getApprovedIdentityByTikTokId } from "@/lib/creator-identity";
 import { getLiveSessions } from "@/lib/analytics/db";
@@ -25,17 +30,20 @@ export async function getStaffAnalyticsDirectory() {
     return null;
   }
 
+  const assignments = await getCreatorAssignments();
+
   const creators = roster.creators
     .filter((creator) =>
-      canAccessManagementGroup(
+      canAccessAssignedCreator(
         staff,
-        creator.group ?? ""
+        creator.group,
+        assignments.get(creator.tiktokCreatorId) ?? null
       )
     )
     .map((creator) => ({
       tiktokCreatorId: creator.tiktokCreatorId,
       username: creator.username,
-      group: creator.group,
+      group: normalizeManagementGroup(creator.group),
       managerIdentity: creator.managerIdentity,
       diamondsL30D: creator.diamondsL30D,
       validLiveDaysL30D: creator.validLiveDaysL30D,
@@ -91,10 +99,15 @@ export async function getStaffCreatorAnalytics(
 
   const creator = matches[0];
 
+  const assignment = await getCreatorAssignment(
+    tiktokCreatorId
+  );
+
   if (
-    !canAccessManagementGroup(
+    !canAccessAssignedCreator(
       staff,
-      creator.group ?? ""
+      creator.group,
+      assignment
     )
   ) {
     return null;
@@ -103,7 +116,7 @@ export async function getStaffCreatorAnalytics(
   const profile = {
     tiktokCreatorId: creator.tiktokCreatorId,
     username: creator.username,
-    group: creator.group,
+    group: normalizeManagementGroup(creator.group),
     managerIdentity: creator.managerIdentity,
     diamondsL30D: creator.diamondsL30D,
     validLiveDaysL30D: creator.validLiveDaysL30D,
