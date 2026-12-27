@@ -173,9 +173,46 @@ export function parseTikTokAnalytics(
 
     if (!trimmed) return;
 
-    const columns = trimmed
-      .split("\t")
+    if (
+      /^Show\s+[\d,]+\s*[-–]\s*[\d,]+\s+out of\s+[\d,]+$/i.test(trimmed) ||
+      /^(?:\d+\.\s*)?LIVE streams$/i.test(trimmed)
+    ) {
+      return;
+    }
+
+    let row = trimmed
+      .replace(/&#x20;|&#32;|&nbsp;/gi, " ")
+      .replace(/\u00a0/g, " ")
+      .replace(/\\$/, "")
+      .trim();
+
+    // Handle a recognized Backstage header attached to the first row.
+    row = row.replace(
+      /^(?:\d+\.\s*)?LIVE streams\s+LIVE cover\s+Start time\s+LIVE duration\s+Impressions\s+Viewers\s+PCU\s+ACU\s+Avg\. watch duration per viewer\s+Commenters\s+New followers\s+Diamonds\s+Diamonds from multi-guest \(as host\)\s+Gifts\s+Gifters\s+Analytics\s*/i,
+      ""
+    ).trim();
+
+    if (!row) return;
+
+    let columns = row
+      .split(/\t+| {2,}/)
       .map((column) => column.trim());
+
+    const datePattern =
+      /^\d{1,2}\/\d{1,2}\/\d{4}\s+\d{1,2}:\d{2}:\d{2}$/;
+
+    // Normalize the known date-first Backstage layout.
+    if (
+      columns.length === 13 &&
+      datePattern.test(columns[0])
+    ) {
+      const order = [
+        9, 10, 2, 3, 4, 1, 5,
+        6, 7, 8, 11, 12, 0
+      ];
+
+      columns = order.map(index => columns[index]);
+    }
 
     if (
       columns.every((column) =>
