@@ -85,6 +85,42 @@ export async function saveStaffAnalytics(
     if redis.call('EXISTS', KEYS[6]) ~= 0 then return {-4, 0} end
     local records = cjson.decode(ARGV[7])
     local audit = cjson.decode(ARGV[8])
+    -- Check possible shifted duplicates before writing any records.
+    local function sameMetrics(a, b)
+      return a.durationSeconds == b.durationSeconds
+        and a.diamonds == b.diamonds
+        and a.impressions == b.impressions
+        and a.viewers == b.viewers
+        and a.gifts == b.gifts
+        and a.gifters == b.gifters
+    end
+
+    local function possibleConflict(a, b)
+      return a.startTime ~= b.startTime
+        and a.sourceTimeZone ~= b.sourceTimeZone
+        and a.sourceStartTime == b.sourceStartTime
+        and sameMetrics(a, b)
+    end
+
+    local stored = redis.call('HVALS', KEYS[5])
+    local previous = {}
+
+    for _, value in ipairs(stored) do
+      previous[#previous + 1] = cjson.decode(value)
+    end
+
+    for _, record in ipairs(records) do
+      local incoming = cjson.decode(record.value)
+
+      for _, existing in ipairs(previous) do
+        if possibleConflict(incoming, existing) then
+          return {-5, 0}
+        end
+      end
+
+      previous[#previous + 1] = incoming
+    end
+
     local inserted = 0
     local duplicates = 0
     for _, record in ipairs(records) do
@@ -120,6 +156,11 @@ export async function saveStaffAnalytics(
     throw new Error("Unexpected import result. Check saved sessions before retrying.");
   }
   const [inserted, duplicates] = result;
+  if (inserted === -5) {
+    throw new Error(
+      "Possible time zone duplicate. Verify the source time zone before importing."
+    );
+  }
   if (inserted < 0) {
     throw new Error("Import authorization or storage changed. Preview again.");
   }

@@ -1,3 +1,4 @@
+import SessionHtmlImport from "./SessionHtmlImport";
 import BackstagePerformance from "@/components/analytics/BackstagePerformance";
 
 import CoachingNotes from "@/app/staff/coaching/CoachingNotes";
@@ -287,6 +288,14 @@ export default async function StaffCreatorAnalyticsPage({
 {status !== "identity_required" && (
   <BackstageImport
     key={`backstage:${creatorId}`}
+    creatorId={creatorId}
+    username={creator.username}
+  />
+)}
+
+{status !== "identity_required" && (
+  <SessionHtmlImport
+    key={`session-html:${creatorId}`}
     creatorId={creatorId}
     username={creator.username}
   />

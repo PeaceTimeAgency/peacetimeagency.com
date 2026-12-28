@@ -17,6 +17,7 @@ interface ImportContext {
   internalId: string;
   rosterImportId: string;
   rawText: string;
+  purpose?: "session-html";
   timeZone: string;
 }
 
@@ -35,6 +36,7 @@ function fingerprint(context: ImportContext) {
       context.rosterImportId,
       context.timeZone,
       digest(context.rawText),
+      ...(context.purpose ? [context.purpose] : []),
     ])
   );
 }
