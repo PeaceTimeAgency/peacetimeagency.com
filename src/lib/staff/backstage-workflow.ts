@@ -67,6 +67,20 @@ async function prepareImport(
     throw new Error("Backstage report exceeds 10 MB.");
   }
 
+  const verifiedTarget =
+    await authorizeStaffAnalyticsImport(tiktokCreatorId);
+
+  if (
+    verifiedTarget.staffId !== target.staffId ||
+    verifiedTarget.staffRole !== target.staffRole ||
+    verifiedTarget.internalId !== target.internalId ||
+    verifiedTarget.tiktokCreatorId !== target.tiktokCreatorId ||
+    verifiedTarget.username !== target.username ||
+    verifiedTarget.rosterImportId !== target.rosterImportId
+  ) {
+    throw new Error("Creator information changed. Preview again.");
+  }
+
   const state = await getBackstageState(target.internalId);
 
   if (
@@ -137,6 +151,9 @@ export async function previewStaffBackstageImport(
     monthly: {
       action: plan.monthly.action,
       changedFields: plan.monthly.changedFields,
+      previousOverview: plan.monthly.action === "update"
+        ? plan.monthly.previousRecord
+        : null,
       overview: plan.monthly.record
     },
     previewToken: confirmation.token,

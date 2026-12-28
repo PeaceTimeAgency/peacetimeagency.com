@@ -29,6 +29,7 @@ export interface MonthlyMergePlan {
   action: "insert" | "update" | "unchanged";
   periodField: string;
   record: MonthlyOverview;
+  previousRecord: MonthlyOverview | null;
   changedFields: string[];
   requiresConfirmation: boolean;
   totalSnapshotsBefore: number;
@@ -197,6 +198,9 @@ export function planMonthlyMerge(
     action: "insert",
     periodField,
     record: structuredClone(incoming),
+    previousRecord: previous
+      ? structuredClone(previous)
+      : null,
     changedFields: [],
     requiresConfirmation: false,
     totalSnapshotsBefore: stored.size,

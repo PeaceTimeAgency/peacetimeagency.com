@@ -17,6 +17,68 @@ type Saved = Awaited<
 
 const MAX_BYTES = 10 * 1024 * 1024;
 
+type MonthlySnapshot = Preview["monthly"]["overview"];
+
+const monthlyLabels: Record<string, string> = {
+  diamonds: "Diamonds",
+  validLiveDays: "Valid Live Days",
+  averageWatchSeconds: "Average Watch Duration",
+  durationSeconds: "Live Duration",
+  liveStreams: "Live Streams",
+  newFollowers: "New Followers",
+  tapThroughRate: "Tap-through Rate",
+  giftingRate: "Gifting Rate",
+  "trafficSources.liveFeed": "Live Feed Traffic",
+  "trafficSources.forYouFeed": "For You Feed Traffic",
+  "trafficSources.following": "Following Traffic",
+  "trafficSources.share": "Share Traffic",
+  "trafficSources.other": "Other Traffic",
+  comparisonPeriod: "Comparison Period"
+};
+
+function monthlyCorrectionValue(
+  snapshot: MonthlySnapshot,
+  field: string
+): string {
+  if (field === "comparisonPeriod") {
+    return snapshot.previousPeriodStart &&
+      snapshot.previousPeriodEnd
+      ? `${snapshot.previousPeriodStart} through ${snapshot.previousPeriodEnd}`
+      : "Unavailable";
+  }
+
+  if (field.startsWith("trafficSources.")) {
+    const key = field.split(".")[1] as
+      keyof MonthlySnapshot["trafficSources"];
+
+    const value = snapshot.trafficSources[key];
+
+    return value == null ? "Unavailable" : `${value}%`;
+  }
+
+  const value = snapshot[field as keyof MonthlySnapshot];
+
+  if (
+    value &&
+    typeof value === "object" &&
+    "displayValue" in value
+  ) {
+    const current = value.displayValue ?? "Unavailable";
+    const previous = value.previousDisplayValue ?? "Unavailable";
+    const change = value.changePercent === null
+      ? "Unavailable"
+      : `${value.changePercent}%`;
+
+    return [
+      `Current: ${current}${value.approximate ? " (rounded)" : ""}`,
+      `Comparison: ${previous}${value.previousApproximate ? " (rounded)" : ""}`,
+      `Change: ${change}`
+    ].join(" | ");
+  }
+
+  return "Unavailable";
+}
+
 function Metric({
   label,
   value
@@ -366,10 +428,37 @@ export default function BackstageImport({
                   </div>
                 ))}
 
-                {preview.monthly.changedFields.length > 0 && (
-                  <p className="break-words text-sm">
-                    Monthly fields changed: {preview.monthly.changedFields.join(", ")}
-                  </p>
+                {preview.monthly.previousOverview && (
+                  <div className="space-y-3">
+                    <h5 className="font-semibold">
+                      Monthly Snapshot Corrections
+                    </h5>
+
+                    {preview.monthly.changedFields.map(field => (
+                      <div
+                        key={field}
+                        className="rounded-lg border border-border p-3 text-sm"
+                      >
+                        <p className="font-bold">
+                          {monthlyLabels[field] ?? field}
+                        </p>
+
+                        <p className="mt-2 text-foreground-muted">
+                          Stored: {monthlyCorrectionValue(
+                            preview.monthly.previousOverview!,
+                            field
+                          )}
+                        </p>
+
+                        <p className="mt-2">
+                          Replacement: {monthlyCorrectionValue(
+                            preview.monthly.overview,
+                            field
+                          )}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
                 )}
 
                 <label className="flex items-start gap-3 text-sm font-semibold">

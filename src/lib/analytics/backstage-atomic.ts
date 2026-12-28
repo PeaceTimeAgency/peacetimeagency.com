@@ -41,7 +41,7 @@ if rawRevision then
 end
 
 if current ~= expected then
-  return {"conflict", tostring(current)}
+  return {"conflict", string.format("%.0f", current)}
 end
 
 local daily = cjson.decode(ARGV[2])

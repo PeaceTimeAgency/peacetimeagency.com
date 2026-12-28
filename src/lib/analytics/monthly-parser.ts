@@ -84,7 +84,25 @@ export function parseMonthlyOverview(
         .exec(raw);
 
       if (!match) {
-        throw new Error(`Unsupported metric format: ${label}`);
+        if (/\\bvs\\.?\\s/i.test(raw)) {
+          throw new Error(`Unsupported metric format: ${label}`);
+        }
+
+        const current = parseMonthlyValue(raw, kind);
+
+        if (current.value === null) {
+          warnings.push(`${label} is unavailable.`);
+        }
+
+        return {
+          value: current.value,
+          displayValue: current.displayValue,
+          approximate: current.approximate,
+          previousValue: null,
+          previousDisplayValue: null,
+          previousApproximate: false,
+          changePercent: null
+        };
       }
 
       const from = isoDate(match[2]);
