@@ -48,7 +48,7 @@ export async function transferCreators(input: TransferInput) {
     throw new Error("Invalid creator transfer request.");
   }
 
-  const { redis, assignmentsKey, historyKey, revisionKey } =
+  const { redis, assignmentsKey, historyKey, historyIndexKey, revisionKey } =
     getAssignmentDatabase();
 
   const { prefix: staffPrefix } = getStaffDatabase();
@@ -56,6 +56,7 @@ export async function transferCreators(input: TransferInput) {
 
   const eventId = randomUUID();
   const timestamp = new Date().toISOString();
+  const timestampMs = Date.parse(timestamp);
 
   const request = {
     ...input,
@@ -65,6 +66,7 @@ export async function transferCreators(input: TransferInput) {
     sessionVersion: staff.sessionVersion,
     eventId,
     timestamp,
+    timestampMs,
   };
 
   const result = await redis.eval<string[], number>(`
@@ -122,6 +124,18 @@ export async function transferCreators(input: TransferInput) {
       end
     end
 
+    local indexType = redis.call('TYPE', KEYS[7]).ok
+
+    if indexType ~= 'none' and indexType ~= 'zset' then
+      return -5
+    end
+
+    if type(q.timestampMs) ~= 'number' or
+       q.timestampMs <= 0 or
+       q.timestampMs % 1 ~= 0 then
+      return -5
+    end
+
     local rosterCounts = {}
 
     for _, creator in ipairs(roster.creators) do
@@ -160,7 +174,8 @@ export async function transferCreators(input: TransferInput) {
       if changed then
         local historyId = q.eventId .. ':' .. id
 
-        if redis.call('HEXISTS', KEYS[4], historyId) == 1 then
+        if redis.call('HEXISTS', KEYS[4], historyId) == 1 or
+           redis.call('ZSCORE', KEYS[7], historyId) then
           return -5
         end
 
@@ -213,6 +228,7 @@ export async function transferCreators(input: TransferInput) {
       end
 
       redis.call('HSET', KEYS[4], item.historyId, item.history)
+      redis.call('ZADD', KEYS[7], q.timestampMs, item.historyId)
     end
 
     if #pending > 0 then
@@ -227,6 +243,7 @@ export async function transferCreators(input: TransferInput) {
     historyKey,
     revisionKey,
     `${staffPrefix}:account:${input.targetStaffId ?? staff.id}`,
+    historyIndexKey,
   ], [
     JSON.stringify(request),
   ]);

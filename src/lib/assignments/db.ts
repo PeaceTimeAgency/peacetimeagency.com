@@ -12,6 +12,7 @@ export function getAssignmentDatabase() {
     prefix,
     assignmentsKey: `${prefix}:creators`,
     historyKey: `${prefix}:history`,
+    historyIndexKey: `${prefix}:history-index`,
     revisionKey: `${prefix}:revision`,
   };
 }

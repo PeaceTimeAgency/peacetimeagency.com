@@ -9,8 +9,13 @@ import {
 import { getAgencyRoster } from "@/lib/roster/db";
 import {
   hasAgencyWideCreatorAccess,
-  canAccessManagementGroup,
 } from "@/lib/staff/permissions";
+import {
+  canAccessAssignedCreator,
+  canManageAssignments,
+} from "@/lib/assignments/permissions";
+import { getCreatorAssignments } from "@/lib/assignments/read";
+import { normalizeManagementGroup } from "@/lib/assignments/types";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -88,24 +93,33 @@ if (staff.role === "recruiter") {
 
   let rosterError = false;
 
+  let assignments: Awaited<
+    ReturnType<typeof getCreatorAssignments>
+  > = new Map();
+
   try {
-    roster = await getAgencyRoster();
+    [roster, assignments] = await Promise.all([
+      getAgencyRoster(),
+      getCreatorAssignments(),
+    ]);
   } catch {
     rosterError = true;
+    roster = null;
   }
-const creators = (roster?.creators ?? []).filter(
-  (creator) =>
-    canAccessManagementGroup(
-      staff,
-      creator.group ?? ""
-    )
-);
+
+  const creators = (roster?.creators ?? []).filter(
+    (creator) =>
+      canAccessAssignedCreator(
+        staff,
+        creator.group,
+        assignments.get(creator.tiktokCreatorId) ?? null
+      )
+  );
 
 
   const groups = new Set(
     creators
-      .map((creator) => creator.group)
-      .filter(Boolean)
+      .map((creator) => normalizeManagementGroup(creator.group))
   );
 
   const diamonds = creators.reduce(
@@ -176,6 +190,16 @@ const creators = (roster?.creators ?? []).filter(
   Creator Analytics
 </Link>
 
+{canManageAssignments(staff) && (
+  <Link
+    href="/staff/roster"
+    prefetch={false}
+    className="rounded-xl border border-primary/30 bg-primary/10 px-5 py-3 text-sm font-semibold text-primary transition-colors hover:bg-primary/20"
+  >
+    Roster Management
+  </Link>
+)}
+
 <Link
   href="/staff/coaching/availability"
   prefetch={false}
@@ -227,7 +251,7 @@ const creators = (roster?.creators ?? []).filter(
         {!agencyWide && (
           <section className="mb-6 rounded-2xl border border-white/10 bg-[#11141d] p-5">
             <h2 className="font-semibold">
-              Your Management Groups
+              Your Backstage Management Groups
             </h2>
 
             <div className="mt-3 flex flex-wrap gap-2">
@@ -236,7 +260,7 @@ const creators = (roster?.creators ?? []).filter(
                   key={group}
                   className="rounded-lg bg-white/5 px-3 py-2 text-sm text-gray-300"
                 >
-                  {group}
+                  {normalizeManagementGroup(group)}
                 </span>
               ))}
             </div>
@@ -248,7 +272,7 @@ const creators = (roster?.creators ?? []).filter(
             role="alert"
             className="mb-6 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300"
           >
-            Agency roster data is temporarily
+            Agency roster or assignment data is temporarily
             unavailable. Please try again later.
           </div>
         )}
@@ -274,7 +298,7 @@ const creators = (roster?.creators ?? []).filter(
 
           <div className="rounded-2xl border border-white/10 bg-[#11141d] p-5">
             <p className="text-sm text-gray-400">
-              Management Groups
+              Backstage Groups
             </p>
 
             <p className="mt-3 text-3xl font-bold">
@@ -341,7 +365,7 @@ const creators = (roster?.creators ?? []).filter(
                     Creator
                   </th>
                   <th className="px-5 py-4">
-                    Management Group
+                    Backstage Group
                   </th>
                   <th className="px-5 py-4 text-right">
                     Diamonds (L30D)
@@ -363,7 +387,12 @@ const creators = (roster?.creators ?? []).filter(
                     </td>
 
                     <td className="px-5 py-4 text-gray-400">
-                      {creator.group || "—"}
+                      {normalizeManagementGroup(creator.group)}
+                      {assignments.has(creator.tiktokCreatorId) && (
+                        <span className="ml-2 inline-flex rounded-full border border-primary/30 bg-primary/10 px-2 py-1 text-xs text-primary">
+                          Manual assignment
+                        </span>
+                      )}
                     </td>
 
                     <td className="px-5 py-4 text-right tabular-nums">

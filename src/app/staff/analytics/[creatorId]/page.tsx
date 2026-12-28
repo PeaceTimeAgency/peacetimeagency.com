@@ -189,13 +189,28 @@ export default async function StaffCreatorAnalyticsPage({
             @{creator.username}
           </h1>
 
-          <p className="text-sm text-foreground-muted">
-            Management group: {creator.group ?? "Unassigned"}
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full border border-border px-3 py-1 text-xs text-foreground-muted">
+              Backstage group: {creator.group ?? "Unassigned"}
+            </span>
 
-          <p className="text-sm text-foreground-muted">
-            Assigned staff: {creator.managerIdentity ?? "Unassigned"}
-          </p>
+            <span className="rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
+              Assigned staff: {creator.managerIdentity ?? "Unassigned"}
+            </span>
+
+            {creator.assignmentSource === "manual" && (
+              <span className="rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs text-primary">
+                Manual assignment
+              </span>
+            )}
+          </div>
+
+          {creator.assignmentSource === "manual" && (
+            <p className="text-xs text-foreground-muted">
+              Original Backstage staff: {creator.backstageManagerIdentity ?? "Unassigned"}.
+              Internal assignment overrides the imported management assignment.
+            </p>
+          )}
         </header>
 
         {["owner", "general_manager", "manager"].includes(staff.role) && (

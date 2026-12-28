@@ -8,6 +8,36 @@ import {
   getCreatorAssignments,
 } from "@/lib/assignments/read";
 import { normalizeManagementGroup } from "@/lib/assignments/types";
+import type { CreatorAssignment } from "@/lib/assignments/types";
+import {
+  getAssignmentStaffDirectory,
+  type AssignmentStaffIdentity,
+} from "@/lib/assignments/staff-directory";
+
+function resolveManagerIdentity(
+  originalIdentity: string | null,
+  group: string | null,
+  assignment: CreatorAssignment | null,
+  directory: Map<string, AssignmentStaffIdentity>
+): string | null {
+  if (assignment) {
+    const manager = directory.get(assignment.staffId);
+
+    if (!manager) {
+      return "Assignment requires review";
+    }
+
+    return manager.eligible
+      ? manager.displayName
+      : `${manager.displayName} (Review required)`;
+  }
+
+  if (normalizeManagementGroup(group) === "Nick's Group") {
+    return "Nick's Group";
+  }
+
+  return originalIdentity;
+}
 import { getAgencyRoster } from "@/lib/roster/db";
 import { getApprovedIdentityByTikTokId } from "@/lib/creator-identity";
 import { getLiveSessions } from "@/lib/analytics/db";
@@ -30,7 +60,10 @@ export async function getStaffAnalyticsDirectory() {
     return null;
   }
 
-  const assignments = await getCreatorAssignments();
+  const [assignments, staffDirectory] = await Promise.all([
+    getCreatorAssignments(),
+    getAssignmentStaffDirectory(),
+  ]);
 
   const creators = roster.creators
     .filter((creator) =>
@@ -44,7 +77,16 @@ export async function getStaffAnalyticsDirectory() {
       tiktokCreatorId: creator.tiktokCreatorId,
       username: creator.username,
       group: normalizeManagementGroup(creator.group),
-      managerIdentity: creator.managerIdentity,
+      managerIdentity: resolveManagerIdentity(
+        creator.managerIdentity,
+        creator.group,
+        assignments.get(creator.tiktokCreatorId) ?? null,
+        staffDirectory
+      ),
+      backstageManagerIdentity: creator.managerIdentity,
+      assignmentSource: assignments.has(creator.tiktokCreatorId)
+        ? ("manual" as const)
+        : ("backstage" as const),
       diamondsL30D: creator.diamondsL30D,
       validLiveDaysL30D: creator.validLiveDaysL30D,
       liveDurationL30D: creator.liveDurationL30D,
@@ -113,11 +155,22 @@ export async function getStaffCreatorAnalytics(
     return null;
   }
 
+  const staffDirectory = await getAssignmentStaffDirectory();
+
   const profile = {
     tiktokCreatorId: creator.tiktokCreatorId,
     username: creator.username,
     group: normalizeManagementGroup(creator.group),
-    managerIdentity: creator.managerIdentity,
+    managerIdentity: resolveManagerIdentity(
+      creator.managerIdentity,
+      creator.group,
+      assignment,
+      staffDirectory
+    ),
+    backstageManagerIdentity: creator.managerIdentity,
+    assignmentSource: assignment
+      ? ("manual" as const)
+      : ("backstage" as const),
     diamondsL30D: creator.diamondsL30D,
     validLiveDaysL30D: creator.validLiveDaysL30D,
     liveDurationL30D: creator.liveDurationL30D,

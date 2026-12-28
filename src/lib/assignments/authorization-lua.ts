@@ -33,12 +33,19 @@ local function canAccessAssignedCreator(staff, creator, assignmentsKey)
        assignment.schemaVersion ~= 1 or
        assignment.tiktokCreatorId ~= creator.tiktokCreatorId or
        type(assignment.staffId) ~= 'string' or
+       #assignment.staffId < 3 or
+       #assignment.staffId > 64 or
+       not string.match(assignment.staffId, '^[a-z0-9_-]+$') or
        type(assignment.assignedBy) ~= 'string' or
+       #assignment.assignedBy < 3 or
+       #assignment.assignedBy > 64 or
+       not string.match(assignment.assignedBy, '^[a-z0-9_-]+$') or
        type(assignment.assignedAt) ~= 'string' or
        type(assignment.reason) ~= 'string' or
        #assignment.reason > 500 or
        type(assignment.version) ~= 'number' or
        assignment.version < 1 or
+       assignment.version > 9007199254740991 or
        assignment.version % 1 ~= 0 then
       return false
     end

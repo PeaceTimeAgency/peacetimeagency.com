@@ -15,6 +15,7 @@ import {
 
 import {
   canAccessAssignedCreator,
+  canManageAssignments,
 } from "@/lib/assignments/permissions";
 
 import {
@@ -54,6 +55,8 @@ export interface StaffAppointmentSummary {
   status: AppointmentStatus;
   topic: string;
   version: number;
+  requiresAssignmentReview: boolean;
+  assignmentReviewReason?: string;
   cancelledAt?: string;
   cancelledById?: string;
   cancellationReason?: string;
@@ -184,6 +187,11 @@ export async function getStaffCoachingCalendar(
   const managerNames =
     new Map<string, string>();
 
+  const managerAccounts = new Map<
+    string,
+    Awaited<ReturnType<typeof getStaffAccountById>>
+  >();
+
   for (
     let index = 0;
     index < managerIds.length;
@@ -202,6 +210,11 @@ export async function getStaffCoachingCalendar(
     );
 
     batch.forEach((staffId, position) => {
+      managerAccounts.set(
+        staffId,
+        accounts[position]
+      );
+
       managerNames.set(
         staffId,
         accounts[position]?.displayName ??
@@ -219,7 +232,43 @@ export async function getStaffCoachingCalendar(
           appointment.tiktokCreatorId
         );
 
+        let assignmentReviewReason: string | undefined;
+
+        if (
+          canManageAssignments(staff) &&
+          appointment.status === "scheduled"
+        ) {
+          const coach = managerAccounts.get(
+            appointment.staffId
+          );
+
+          if (!creator) {
+            assignmentReviewReason =
+              "Creator is no longer on the agency roster.";
+          } else if (
+            !coach ||
+            coach.accessStatus !== "active"
+          ) {
+            assignmentReviewReason =
+              "Assigned coach is no longer active.";
+          } else if (
+            !canAccessAssignedCreator(
+              coach,
+              creator.group,
+              assignments.get(
+                creator.tiktokCreatorId
+              ) ?? null
+            )
+          ) {
+            assignmentReviewReason =
+              "Coach no longer has access to this creator.";
+          }
+        }
+
         return {
+          requiresAssignmentReview:
+            Boolean(assignmentReviewReason),
+          assignmentReviewReason,
           id: appointment.id,
           staffId: appointment.staffId,
           managerName:
