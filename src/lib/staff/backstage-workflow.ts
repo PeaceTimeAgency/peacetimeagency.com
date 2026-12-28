@@ -19,7 +19,7 @@ import type {
 
 async function prepareImport(
   tiktokCreatorId: string,
-  rawHtml: string,
+  readHtml: () => Promise<string>,
   operation: "preview" | "confirm",
   expectedRevision?: number
 ) {
@@ -39,6 +39,20 @@ async function prepareImport(
   }
 
   await enforceImportRateLimit(staff.id, operation);
+
+  const rawHtml = await readHtml();
+
+  const current = await requireBackstageSession();
+
+  if (
+    current.sessionHash !== sessionHash ||
+    current.staff.id !== staff.id ||
+    current.staff.role !== staff.role ||
+    current.staff.sessionVersion !== staff.sessionVersion
+  ) {
+    throw new Error("Unauthorized.");
+  }
+
 
   if (
     typeof rawHtml !== "string" ||
@@ -91,11 +105,11 @@ async function prepareImport(
 
 export async function previewStaffBackstageImport(
   tiktokCreatorId: string,
-  rawHtml: string
+  readHtml: () => Promise<string>
 ) {
   const { target, plan, context } = await prepareImport(
     tiktokCreatorId,
-    rawHtml,
+    readHtml,
     "preview"
   );
 
@@ -132,7 +146,7 @@ export async function previewStaffBackstageImport(
 
 export async function confirmStaffBackstageImport(
   tiktokCreatorId: string,
-  rawHtml: string,
+  readHtml: () => Promise<string>,
   expectedRevision: number,
   previewToken: string,
   correctionsConfirmed: boolean
@@ -152,7 +166,7 @@ export async function confirmStaffBackstageImport(
 
   const { target, plan, context } = await prepareImport(
     tiktokCreatorId,
-    rawHtml,
+    readHtml,
     "confirm",
     expectedRevision
   );
