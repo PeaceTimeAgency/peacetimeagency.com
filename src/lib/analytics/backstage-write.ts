@@ -1,4 +1,4 @@
-import { getAnalyticsRedis } from "./db";
+import "server-only";
 import { getDailyCreatorKey } from "./daily-db";
 import {
   getMonthlyCreatorKey,
@@ -8,7 +8,7 @@ import {
   getBackstageRevisionKey,
   validateBackstageRevision
 } from "./backstage-revision";
-import { BACKSTAGE_ATOMIC_WRITE } from "./backstage-atomic";
+
 
 import type { BackstageMergePlan } from "./backstage-merge";
 
@@ -37,11 +37,11 @@ function readRevision(value: unknown): number {
 
 // Internal only. Accepts a trusted server-generated plan.
 // Never pass a client-supplied merge plan to this function.
-export async function writeBackstageMerge(
+export function prepareBackstageWrite(
   plan: BackstageMergePlan,
   expectedRevision: number,
   correctionsConfirmed: boolean
-): Promise<BackstageWriteResult> {
+) {
   validateBackstageRevision(expectedRevision);
 
   if (expectedRevision >= Number.MAX_SAFE_INTEGER) {
@@ -138,18 +138,25 @@ export async function writeBackstageMerge(
     getBackstageRevisionKey(creatorId)
   ];
 
-  const redis = getAnalyticsRedis();
-
-  const result = await redis.eval<unknown[], unknown>(
-    BACKSTAGE_ATOMIC_WRITE,
+  return {
     keys,
-    [
+    args: [
       String(expectedRevision),
       JSON.stringify(daily),
       JSON.stringify(monthly)
-    ]
-  );
+    ],
+    expectedRevision,
+    dailyCount,
+    monthlyCount
+  };
+}
 
+export function readBackstageWriteResult(
+  result: unknown,
+  expectedRevision: number,
+  dailyCount: number,
+  monthlyCount: number
+): BackstageWriteResult {
   if (!Array.isArray(result)) {
     throw new Error("Invalid analytics storage response.");
   }
