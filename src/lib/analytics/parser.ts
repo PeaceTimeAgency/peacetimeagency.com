@@ -133,6 +133,11 @@ function parseStartTime(
 
 const HEADERS = new Set([
   "live cover",
+  "live streams",
+  "live streams live cover",
+  "replay status",
+  "end time",
+  "live type",
   "diamonds",
   "diamonds from multi-guest (as host)",
   "impressions",
@@ -192,7 +197,20 @@ export function parseTikTokAnalytics(
       ""
     ).trim();
 
+    row = row.replace(
+      /^Analytics\s+(?=\d{1,2}\/\d{1,2}\/\d{4})/i,
+      ""
+    ).trim();
+
     if (!row) return;
+
+    if (
+      HEADERS.has(
+        row.toLowerCase().replace(/\s+/g, " ")
+      )
+    ) {
+      return;
+    }
 
     let columns = row
       .split(/\t+| {2,}/)
@@ -200,6 +218,43 @@ export function parseTikTokAnalytics(
 
     const datePattern =
       /^\d{1,2}\/\d{1,2}\/\d{4}\s+\d{1,2}:\d{2}:\d{2}$/;
+
+    // Normalize the extended Backstage layout.
+    if (
+      columns.length === 15 &&
+      datePattern.test(columns[0])
+    ) {
+      try {
+        const start = parseStartTime(columns[0], timeZone);
+        const end = parseStartTime(columns[1], timeZone);
+
+        if (Date.parse(end) < Date.parse(start)) {
+          throw new Error("End time precedes start time.");
+        }
+
+        if (!columns[14].trim()) {
+          throw new Error("Missing Live type.");
+        }
+
+        const order = [
+          10, 11, 3, 4, 5, 2, 6,
+          7, 8, 9, 12, 13, 0
+        ];
+
+        columns = order.map(index => columns[index]);
+      } catch (error) {
+        totalRows++;
+        errors.push({
+          line: index + 1,
+          message:
+            error instanceof Error
+              ? error.message
+              : "Invalid extended analytics row.",
+          raw: line,
+        });
+        return;
+      }
+    }
 
     // Normalize the known date-first Backstage layout.
     if (
@@ -227,7 +282,7 @@ export function parseTikTokAnalytics(
     try {
       if (columns.length !== 13) {
         throw new Error(
-          `Expected 13 columns, found ${columns.length}`
+          `Expected a supported 13 or 15-column layout, found ${columns.length}`
         );
       }
 
