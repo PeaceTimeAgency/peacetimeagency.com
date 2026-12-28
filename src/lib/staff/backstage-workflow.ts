@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getStaffSession } from "@/lib/staff/auth";
+import { requireBackstageSession } from "./backstage-session";
 import { authorizeStaffAnalyticsImport } from "./analytics-import";
 import { getBackstageState } from "@/lib/analytics/backstage-state";
 import { prepareBackstageMerge } from "@/lib/analytics/backstage-merge";
@@ -26,7 +26,8 @@ async function prepareImport(
   const target =
     await authorizeStaffAnalyticsImport(tiktokCreatorId);
 
-  const staff = await getStaffSession();
+  const { staff, sessionHash } =
+    await requireBackstageSession();
 
   if (
     !staff ||
@@ -75,6 +76,7 @@ async function prepareImport(
     staffId: staff.id,
     staffRole: staff.role,
     sessionVersion: staff.sessionVersion,
+    sessionHash,
     tiktokCreatorId: target.tiktokCreatorId,
     internalId: target.internalId,
     username: target.username,

@@ -11,6 +11,12 @@ import {
 export const BACKSTAGE_AUTHORIZED_SAVE_LUA = `
 ${BACKSTAGE_AUTHORIZATION_LUA}
 
+if not verifyBackstageSession(
+  KEYS[11], ARGV[4], ARGV[5]
+) then
+  return {"unauthorized"}
+end
+
 local authorization = authorizeBackstageWrite(
   KEYS[4],
   KEYS[5],

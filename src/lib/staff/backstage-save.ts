@@ -1,7 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { getStaffSession } from "@/lib/staff/auth";
+import { requireBackstageSession } from "./backstage-session";
 import { getStaffDatabase } from "@/lib/staff/db";
 import { getAssignmentDatabase } from "@/lib/assignments/db";
 import { authorizeStaffAnalyticsImport } from "./analytics-import";
@@ -39,7 +39,8 @@ export async function saveStaffBackstageAnalytics(
   previewToken: string,
   correctionsConfirmed: boolean
 ) {
-  const staff = await getStaffSession();
+  const { staff, sessionKey, sessionHash } =
+    await requireBackstageSession();
 
   if (
     !staff ||
@@ -48,7 +49,8 @@ export async function saveStaffBackstageAnalytics(
     staff.id !== context.staffId ||
     staff.role !== target.staffRole ||
     staff.role !== context.staffRole ||
-    staff.sessionVersion !== context.sessionVersion
+    staff.sessionVersion !== context.sessionVersion ||
+    sessionHash !== context.sessionHash
   ) {
     throw new Error("Unauthorized.");
   }
@@ -121,7 +123,8 @@ export async function saveStaffBackstageAnalytics(
       `${identityPrefix}:internal:${encodeURIComponent(target.internalId)}`,
       assignmentsKey,
       previewKey,
-      `${prefix}:backstage-import:audit:${importId}`
+      `${prefix}:backstage-import:audit:${importId}`,
+      sessionKey
     ],
     [
       ...payload.args,

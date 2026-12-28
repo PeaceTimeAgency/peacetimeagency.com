@@ -16,6 +16,7 @@ export interface BackstageConfirmationContext {
   staffId: string;
   staffRole: string;
   sessionVersion: number;
+  sessionHash: string;
   tiktokCreatorId: string;
   internalId: string;
   username: string;
@@ -37,8 +38,16 @@ export function getBackstageFingerprint(
   validateBackstageRevision(context.revision);
   validateBackstageRevision(context.sessionVersion);
 
+  if (
+    typeof context.sessionHash !== "string" ||
+    !/^[a-f0-9]{64}$/.test(context.sessionHash)
+  ) {
+    throw new Error("Invalid Backstage session reference.");
+  }
+
   return digest(JSON.stringify([
-    "backstage-v1",
+    "backstage-v2",
+    context.sessionHash,
     context.staffId,
     context.staffRole,
     context.sessionVersion,

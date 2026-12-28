@@ -27,6 +27,31 @@ local function readBackstageObject(key)
   return value
 end
 
+local function verifyBackstageSession(
+  sessionKey, staffId, sessionVersion
+)
+  local session = readBackstageObject(sessionKey)
+
+  if not session
+    or session.staffId ~= staffId
+    or session.sessionVersion ~= tonumber(sessionVersion)
+    or type(session.expiresAt) ~= "number"
+    or session.expiresAt ~= math.floor(session.expiresAt)
+    or session.expiresAt > 9007199254740991 then
+    return false
+  end
+
+  local clock = redis.call("TIME")
+  local now = tonumber(clock[1]) * 1000
+    + math.floor(tonumber(clock[2]) / 1000)
+
+  if session.expiresAt <= now then
+    return false
+  end
+
+  return true
+end
+
 local function authorizeBackstageWrite(
   staffKey,
   rosterKey,
