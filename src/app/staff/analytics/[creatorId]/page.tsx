@@ -1,3 +1,4 @@
+import BackstagePerformance from "@/components/analytics/BackstagePerformance";
 
 import CoachingNotes from "@/app/staff/coaching/CoachingNotes";
 import CreatorAccountAccess from "./CreatorAccountAccess";
@@ -308,7 +309,7 @@ export default async function StaffCreatorAnalyticsPage({
                 Monthly Performance
               </h2>
               <p className="mt-1 text-sm text-foreground-muted">
-                {monthLabel} | Central Time
+                {monthLabel} | Backstage UTC / Sessions Central Time
               </p>
             </div>
 
@@ -344,6 +345,17 @@ export default async function StaffCreatorAnalyticsPage({
               </button>
             </form>
           </div>
+
+          {status !== "identity_required" && (
+            <BackstagePerformance
+              data={data.backstage}
+              month={month}
+            />
+          )}
+
+          <h3 className="text-lg font-bold">
+            Individual Live Session Analytics
+          </h3>
 
           {status === "identity_required" ? (
             <div className="rounded-2xl border border-border bg-background p-6">

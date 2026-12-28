@@ -1,3 +1,4 @@
+import { getBackstageDisplay } from "@/lib/analytics/backstage-display";
 
 import "server-only";
 
@@ -184,6 +185,7 @@ export async function getStaffCreatorAnalytics(
   if (!identity) {
     return {
       creator: profile,
+      backstage: null,
       status: "identity_required" as const,
       month,
       summary: null,
@@ -192,6 +194,11 @@ export async function getStaffCreatorAnalytics(
       lastImportedAt: null,
     };
   }
+
+  const backstage = await getBackstageDisplay(
+    identity.internalId,
+    month
+  ).catch(() => null);
 
   const sessions = await getLiveSessions(
     identity.internalId
@@ -276,6 +283,7 @@ export async function getStaffCreatorAnalytics(
 
   return {
     creator: profile,
+    backstage,
     status:
       summary.sessionCount > 0
         ? ("available" as const)

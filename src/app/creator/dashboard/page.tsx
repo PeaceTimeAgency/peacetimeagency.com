@@ -1,3 +1,5 @@
+import BackstagePerformance from "@/components/analytics/BackstagePerformance";
+import { getBackstageDisplay } from "@/lib/analytics/backstage-display";
 
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -149,6 +151,13 @@ export default async function CreatorDashboard({ searchParams }: {
     summary = null;
     monthlySessions = [];
   }
+
+  const backstage = profile
+    ? await getBackstageDisplay(
+        session.creatorId,
+        month
+      ).catch(() => null)
+    : null;
 
   const hasData =
     summary !== null && summary.sessionCount > 0;
@@ -346,7 +355,7 @@ export default async function CreatorDashboard({ searchParams }: {
             </h2>
 
             <p className="text-xs text-gray-500 mt-1">
-              Central Time
+              Backstage UTC / Sessions Central Time
             </p>
           </div>
 
@@ -401,6 +410,15 @@ export default async function CreatorDashboard({ searchParams }: {
             Please try again later.
           </div>
         )}
+
+        <BackstagePerformance
+          data={backstage}
+          month={month}
+        />
+
+        <h2 className="text-xl font-bold">
+          Individual Live Session Analytics
+        </h2>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {stats.map((stat) => (
