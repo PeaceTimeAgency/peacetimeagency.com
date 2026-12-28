@@ -2,6 +2,8 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
+import { getAssignmentDatabase } from "@/lib/assignments/db";
+import { ASSIGNMENT_AUTHORIZATION_LUA } from "@/lib/assignments/authorization-lua";
 
 import { getStaffSession } from "@/lib/staff/auth";
 import { getCoachingDatabase, getCoachingKeys } from "./db";
@@ -82,6 +84,7 @@ export async function updateStaffAppointmentStatus(
   }
 
   const { redis, prefix } = getCoachingDatabase();
+  const { assignmentsKey } = getAssignmentDatabase();
 
   const keys = getCoachingKeys(prefix);
 
@@ -90,6 +93,7 @@ export async function updateStaffAppointmentStatus(
   const eventId = randomUUID();
 
   const result = await redis.eval<string[], number>(`
+    ${ASSIGNMENT_AUTHORIZATION_LUA}
     local function read(key)
       local raw = redis.call('GET', key)
       if not raw then return nil end
@@ -138,13 +142,9 @@ export async function updateStaffAppointmentStatus(
 
           count = count + 1
 
-          for _, group in ipairs(
-            staff.managementGroups or {}
-          ) do
-            if group == creator.group then
-              allowed = true
-            end
-          end
+          allowed = canAccessAssignedCreator(
+            staff, creator, KEYS[5]
+          )
 
         end
       end
@@ -271,6 +271,7 @@ export async function updateStaffAppointmentStatus(
     `pta:staff-auth:v1:${ns}:account:${staff.id}`,
     `pta:roster:v1:${ns}:snapshot`,
     keys.audit(eventId),
+    assignmentsKey,
   ], [
     JSON.stringify({
       id: staff.id,

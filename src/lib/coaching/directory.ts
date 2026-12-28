@@ -21,8 +21,12 @@ import {
 } from "@/lib/staff/accounts";
 
 import {
-  canAccessManagementGroup,
-} from "@/lib/staff/permissions";
+  canAccessAssignedCreator,
+} from "@/lib/assignments/permissions";
+
+import {
+  getCreatorAssignment,
+} from "@/lib/assignments/read";
 
 import type {
   StaffRole,
@@ -89,14 +93,11 @@ export async function getCreatorCoachingManagers():
     return [];
   }
 
-  const managementGroup =
-    matches[0].group;
+  const creator = matches[0];
 
-  if (
-    typeof managementGroup !== "string"
-  ) {
-    return [];
-  }
+  const assignment = await getCreatorAssignment(
+    creator.tiktokCreatorId
+  );
 
   const { redis, prefix } =
     getStaffDatabase();
@@ -142,9 +143,10 @@ export async function getCreatorCoachingManagers():
         if (
           !staff ||
           staff.accessStatus !== "active" ||
-          !canAccessManagementGroup(
+          !canAccessAssignedCreator(
             staff,
-            managementGroup
+            creator.group,
+            assignment
           )
         ) {
           return null;

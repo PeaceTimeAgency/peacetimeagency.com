@@ -129,6 +129,23 @@ function AppointmentCard({
 
       </div>
 
+      {appointment.requiresAssignmentReview && (
+        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4">
+          <p className="text-sm font-semibold text-amber-300">
+            Leadership Review Required
+          </p>
+
+          <p className="mt-2 text-sm text-gray-300">
+            {appointment.assignmentReviewReason}
+          </p>
+
+          <p className="mt-2 text-xs text-gray-400">
+            Review this appointment before proceeding.
+            No automatic cancellation or reassignment has occurred.
+          </p>
+        </div>
+      )}
+
       <div className="grid gap-3 sm:grid-cols-2">
 
         <div>
@@ -289,6 +306,15 @@ export default function CoachingCalendar({
     [calendar.appointments, month]
   );
 
+  const reviewAppointments = useMemo(
+    () =>
+      monthlyAppointments.filter(
+        (appointment) =>
+          appointment.requiresAssignmentReview
+      ),
+    [monthlyAppointments]
+  );
+
   const filteredAppointments =
     useMemo(
       () =>
@@ -380,6 +406,83 @@ export default function CoachingCalendar({
 
   return (
     <div className="space-y-6">
+
+      {reviewAppointments.length > 0 && (
+        <section className="space-y-4 rounded-2xl border border-amber-500/30 bg-[#11141d] p-5">
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-xl font-bold text-amber-300">
+              Coaching Appointments Requiring Review
+            </h2>
+
+            <span className="rounded-full bg-amber-500/15 px-3 py-1 text-sm font-semibold text-amber-300">
+              {reviewAppointments.length} requiring review
+            </span>
+          </div>
+
+          <p className="text-sm text-gray-400">
+            Scheduled appointments affected by current
+            creator assignments, roster membership or staff access.
+            Showing appointments for {monthLabel}.
+          </p>
+
+          <div className="space-y-3">
+            {reviewAppointments.map((appointment) => (
+              <div
+                key={appointment.id}
+                className="rounded-xl border border-white/10 bg-black/20 p-4"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-4">
+
+                  <div className="min-w-0">
+                    <p className="break-words font-semibold text-white">
+                      @{appointment.creatorUsername}
+                    </p>
+
+                    <p className="mt-1 text-sm text-gray-400">
+                      Original coach: {appointment.managerName}
+                    </p>
+
+                    <p className="mt-1 text-sm text-gray-400">
+                      {formatTimestamp(appointment.startAt)}
+                    </p>
+
+                    <p className="mt-2 text-sm text-amber-300">
+                      {appointment.assignmentReviewReason}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setManagerFilter("all");
+                      setStatusFilter("all");
+                      setSelectedDate(dateKey(appointment.startAt));
+                      document.getElementById(
+                        "coaching-daily-appointments"
+                      )?.scrollIntoView({
+                        behavior: "smooth",
+                        block: "start",
+                      });
+                    }}
+                    className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/20"
+                  >
+                    Review Appointment
+                  </button>
+
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <p className="text-xs text-gray-500">
+            Review flags clear when the underlying conflict
+            is resolved or the appointment is no longer scheduled.
+            Existing appointment records remain intact.
+          </p>
+
+        </section>
+      )}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
 
@@ -578,7 +681,10 @@ export default function CoachingCalendar({
 
       </div>
 
-      <section className="space-y-4">
+      <section
+        id="coaching-daily-appointments"
+        className="scroll-mt-32 space-y-4"
+      >
 
         <div>
 

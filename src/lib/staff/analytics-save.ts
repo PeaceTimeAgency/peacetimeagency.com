@@ -6,6 +6,8 @@ import { getStaffDatabase } from "@/lib/staff/db";
 import { authorizeStaffAnalyticsImport } from "@/lib/staff/analytics-import";
 import { getCreatorKey } from "@/lib/analytics/db";
 import type { LiveSession } from "@/lib/analytics/types";
+import { getAssignmentDatabase } from "@/lib/assignments/db";
+import { ASSIGNMENT_AUTHORIZATION_LUA } from "@/lib/assignments/authorization-lua";
 
 type ImportTarget = Awaited<ReturnType<typeof authorizeStaffAnalyticsImport>>;
 
@@ -32,6 +34,7 @@ export async function saveStaffAnalytics(
     return { field: session.startTime, value: JSON.stringify(session) };
   });
   const { redis, prefix } = getStaffDatabase();
+  const { assignmentsKey } = getAssignmentDatabase();
   const namespace = process.env.PTA_ANALYTICS_NAMESPACE;
   const identityPrefix = `pta:creator-identity:v1:${namespace}`;
   const importId = randomUUID();
@@ -45,6 +48,7 @@ export async function saveStaffAnalytics(
     importedAt: new Date().toISOString(),
   };
   const result = await redis.eval<string[], number[]>(`
+    ${ASSIGNMENT_AUTHORIZATION_LUA}
     local function read(key)
       local raw = redis.call('GET', key)
       if not raw then return nil end
@@ -66,18 +70,9 @@ export async function saveStaffAnalytics(
       end
     end
     if matches ~= 1 then return {-2, 0} end
-    if staff.role == 'manager' then
-      local allowed = false
-      if type(creator.group) == 'string' and creator.group ~= '' and
-         type(staff.managementGroups) == 'table' then
-        for _, group in ipairs(staff.managementGroups) do
-          if group == creator.group then allowed = true end
-        end
-      end
-      if not allowed then return {-1, 0} end
-    elseif staff.role ~= 'owner' and staff.role ~= 'general_manager' and staff.role ~= 'education_manager' then
-      return {-1, 0}
-    end
+    if not canAccessAssignedCreator(
+      staff, creator, KEYS[7]
+    ) then return {-1, 0} end
     local forward = read(KEYS[3])
     local reverse = read(KEYS[4])
     if not forward or not reverse or
@@ -110,6 +105,7 @@ export async function saveStaffAnalytics(
     `${identityPrefix}:internal:${encodeURIComponent(target.internalId)}`,
     getCreatorKey(target.internalId),
     `${prefix}:analytics-import:audit:${importId}`,
+    assignmentsKey,
   ], [
     staff.id,
     String(staff.sessionVersion),

@@ -8,6 +8,8 @@ type Creator = {
   username: string;
   group: string | null;
   managerIdentity: string | null;
+  backstageManagerIdentity: string | null;
+  assignmentSource: "manual" | "backstage";
   diamondsL30D: number | null;
   validLiveDaysL30D: number | null;
   liveDurationL30D: number | null;
@@ -34,6 +36,7 @@ export default function CreatorDirectory({
 }) {
   const [search, setSearch] = useState("");
   const [group, setGroup] = useState("");
+  const [manager, setManager] = useState("");
   const [sort, setSort] =
     useState<SortKey>("diamondsL30D");
   const [descending, setDescending] = useState(true);
@@ -42,6 +45,14 @@ export default function CreatorDirectory({
     () =>
       [...new Set(
         creators.map((c) => c.group ?? "Unassigned")
+      )].sort(),
+    [creators]
+  );
+
+  const managers = useMemo(
+    () =>
+      [...new Set(
+        creators.map((c) => c.managerIdentity ?? "Unassigned")
       )].sort(),
     [creators]
   );
@@ -62,7 +73,11 @@ export default function CreatorDirectory({
             .toLowerCase()
             .includes(query);
 
-        return matchesGroup && matchesSearch;
+        const matchesManager =
+          !manager ||
+          (creator.managerIdentity ?? "Unassigned") === manager;
+
+        return matchesGroup && matchesManager && matchesSearch;
       })
       .sort((a, b) => {
         const direction = descending ? -1 : 1;
@@ -85,7 +100,7 @@ export default function CreatorDirectory({
         return direction * (first - second) ||
           a.username.localeCompare(b.username);
       });
-  }, [creators, search, group, sort, descending]);
+  }, [creators, search, group, manager, sort, descending]);
 
   const totalDiamonds = filtered.reduce(
     (sum, creator) => sum + (creator.diamondsL30D ?? 0),
@@ -148,13 +163,27 @@ export default function CreatorDirectory({
         />
 
         <select
-          aria-label="Management group"
+          aria-label="Backstage group"
           value={group}
           onChange={(e) => setGroup(e.target.value)}
           className={controlClass}
         >
-          <option value="">All groups</option>
+          <option value="">All Backstage groups</option>
           {groups.map((item) => (
+            <option key={item} value={item}>
+              {item}
+            </option>
+          ))}
+        </select>
+
+        <select
+          aria-label="Assigned manager"
+          value={manager}
+          onChange={(e) => setManager(e.target.value)}
+          className={controlClass}
+        >
+          <option value="">All assigned managers</option>
+          {managers.map((item) => (
             <option key={item} value={item}>
               {item}
             </option>
@@ -188,6 +217,7 @@ export default function CreatorDirectory({
           onClick={() => {
             setSearch("");
             setGroup("");
+            setManager("");
             setSort("diamondsL30D");
             setDescending(true);
           }}
@@ -203,7 +233,7 @@ export default function CreatorDirectory({
           <thead className="border-b border-border text-xs uppercase text-foreground-muted">
             <tr>
               <th className="p-4">Creator</th>
-              <th className="p-4">Group</th>
+              <th className="p-4">Backstage Group</th>
               <th className="p-4">Assigned Staff</th>
               <th className="p-4 text-right">Diamonds</th>
               <th className="p-4 text-right">Valid Days</th>
@@ -237,7 +267,20 @@ export default function CreatorDirectory({
                 </td>
 
                 <td className="p-4 text-foreground-muted">
-                  {creator.managerIdentity ?? "—"}
+                  <div>
+                    {creator.managerIdentity ?? "Unassigned"}
+                  </div>
+
+                  {creator.assignmentSource === "manual" && (
+                    <>
+                      <span className="mt-1 inline-flex rounded-full border border-primary/30 bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
+                        Manual assignment
+                      </span>
+                      <div className="mt-1 text-xs opacity-70">
+                        Backstage: {creator.backstageManagerIdentity ?? "Unassigned"}
+                      </div>
+                    </>
+                  )}
                 </td>
 
                 <td className="p-4 text-right font-semibold text-primary">

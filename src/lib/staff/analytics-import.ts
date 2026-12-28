@@ -2,7 +2,8 @@
 import "server-only";
 
 import { getStaffSession } from "@/lib/staff/auth";
-import { canAccessManagementGroup } from "@/lib/staff/permissions";
+import { canAccessAssignedCreator } from "@/lib/assignments/permissions";
+import { getCreatorAssignment } from "@/lib/assignments/read";
 import { getAgencyRoster } from "@/lib/roster/db";
 import { getApprovedIdentityByTikTokId } from "@/lib/creator-identity";
 
@@ -39,10 +40,15 @@ export async function authorizeStaffAnalyticsImport(
 
   const creator = matches[0];
 
+  const assignment = await getCreatorAssignment(
+    tiktokCreatorId
+  );
+
   if (
-    !canAccessManagementGroup(
+    !canAccessAssignedCreator(
       staff,
-      creator.group ?? ""
+      creator.group,
+      assignment
     )
   ) {
     throw new Error("Creator unavailable.");

@@ -1,6 +1,8 @@
 import "server-only";
 import type { StaffRole } from "@/lib/staff/types";
 import { randomUUID } from "node:crypto";
+import { getAssignmentDatabase } from "@/lib/assignments/db";
+import { ASSIGNMENT_AUTHORIZATION_LUA } from "@/lib/assignments/authorization-lua";
 import { getCoachingDatabase, getCoachingKeys } from "./db";
 import { getCoachingSchedule } from "./schedules";
 import { getStaffAppointments, getCoachingAppointment } from "./appointments";
@@ -94,6 +96,7 @@ export async function reserveCreatorAppointment(
     ...(original ? { rescheduledFromId: original.id } : {}),
   };
   const { redis, prefix } = getCoachingDatabase();
+  const { assignmentsKey } = getAssignmentDatabase();
   const keys = getCoachingKeys(prefix);
   const ns = process.env.PTA_ANALYTICS_NAMESPACE;
   const internal = encodeURIComponent(context.internalCreatorId);
@@ -113,6 +116,7 @@ export async function reserveCreatorAppointment(
     tiktokCreatorId: context.tiktokCreatorId, createdAt: timestamp,
   };
   const result = await redis.eval<string[], number>(`
+    ${ASSIGNMENT_AUTHORIZATION_LUA}
     local function read(key)
       local raw = redis.call('GET', key)
       if not raw then return nil end
@@ -134,31 +138,26 @@ export async function reserveCreatorAppointment(
     local roster = read(KEYS[8])
     if not roster or roster.importId ~= ctx.rosterImportId then return -2 end
     local count = 0
+    local rosterCreator = nil
     for _, c in ipairs(roster.creators) do
       if c.tiktokCreatorId == a.tiktokCreatorId then
-        if c.group ~= ctx.managementGroup then return -2 end
+        local currentGroup = type(c.group) == 'string' and c.group or ''
+        if currentGroup ~= ctx.managementGroup then return -2 end
+        rosterCreator = c
         count = count + 1
       end
     end
     if count ~= 1 then return -2 end
-    if staff.role == 'manager' then
-      local allowed = false
-      for _, group in ipairs(staff.managementGroups or {}) do
-        if group == ctx.managementGroup then allowed = true end
-      end
-      if not allowed then return -2 end
-    elseif staff.role ~= 'owner' and staff.role ~= 'general_manager' and staff.role ~= 'education_manager' then return -2 end
+    if not canAccessAssignedCreator(
+      staff, rosterCreator, KEYS[14]
+    ) then return -2 end
     if byStaff then
       local acting = read(KEYS[13])
       if not acting or acting.id ~= actor.id or acting.accessStatus ~= "active" or acting.role ~= actor.role or acting.sessionVersion ~= actor.sessionVersion then return -2 end
-      if acting.role == "manager" then
-        if acting.id ~= a.staffId then return -2 end
-        local allowed = false
-        for _, group in ipairs(acting.managementGroups or {}) do
-          if group == ctx.managementGroup then allowed = true end
-        end
-        if not allowed then return -2 end
-      elseif acting.role ~= "owner" and acting.role ~= "general_manager" and acting.role ~= "education_manager" then return -2 end
+      if acting.role == "manager" and acting.id ~= a.staffId then return -2 end
+      if not canAccessAssignedCreator(
+        acting, rosterCreator, KEYS[14]
+      ) then return -2 end
       if a.createdByRole ~= "staff" or a.createdById ~= acting.id then return -2 end
     elseif a.createdByRole ~= "creator" or a.createdById ~= a.internalCreatorId then return -2 end
     for i = 9, 10 do
@@ -233,7 +232,8 @@ export async function reserveCreatorAppointment(
     `pta:creator-identity:v1:${ns}:tiktok:${context.tiktokCreatorId}`,
     `pta:creator-identity:v1:${ns}:internal:${internal}`, keys.audit(id),
     keys.appointment(original?.id ?? id),
-    `pta:staff-auth:v1:${ns}:account:${staffActor?.id ?? context.staffId}`],
+    `pta:staff-auth:v1:${ns}:account:${staffActor?.id ?? context.staffId}`,
+    assignmentsKey],
     [JSON.stringify(appointment), JSON.stringify(context), String(schedule.version), String(start),
       String(end), String(buffer), `${prefix}:appointment:`, JSON.stringify(audit), JSON.stringify(replacementData), JSON.stringify(staffActor ?? null)]);
   if (result !== 1) throw new Error(result === -3 ? "This time has already been booked." : result === -5 ?

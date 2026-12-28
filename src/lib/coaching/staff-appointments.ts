@@ -11,8 +11,20 @@ import {
 
 import {
   hasAgencyWideCreatorAccess,
-  canAccessManagementGroup,
 } from "@/lib/staff/permissions";
+
+import {
+  canAccessAssignedCreator,
+  canManageAssignments,
+} from "@/lib/assignments/permissions";
+
+import {
+  getCreatorAssignments,
+} from "@/lib/assignments/read";
+
+import {
+  normalizeManagementGroup,
+} from "@/lib/assignments/types";
 
 import {
   getAgencyRoster,
@@ -43,6 +55,8 @@ export interface StaffAppointmentSummary {
   status: AppointmentStatus;
   topic: string;
   version: number;
+  requiresAssignmentReview: boolean;
+  assignmentReviewReason?: string;
   cancelledAt?: string;
   cancelledById?: string;
   cancellationReason?: string;
@@ -102,7 +116,7 @@ export async function getStaffCoachingCalendar(
   const agencyWide =
     hasAgencyWideCreatorAccess(staff);
 
-  const [roster, appointments] =
+  const [roster, appointments, assignments] =
     await Promise.all([
       getAgencyRoster(),
       agencyWide
@@ -115,6 +129,7 @@ export async function getStaffCoachingCalendar(
             startAt,
             endAt
           ),
+      getCreatorAssignments(),
     ]);
 
   if (!roster) {
@@ -147,16 +162,16 @@ export async function getStaffCoachingCalendar(
         appointment.tiktokCreatorId
       );
 
-      if (
-        !creator ||
-        typeof creator.group !== "string"
-      ) {
+      if (!creator) {
         return false;
       }
 
-      return canAccessManagementGroup(
+      return canAccessAssignedCreator(
         staff,
-        creator.group
+        creator.group,
+        assignments.get(
+          creator.tiktokCreatorId
+        ) ?? null
       );
     });
 
@@ -171,6 +186,11 @@ export async function getStaffCoachingCalendar(
 
   const managerNames =
     new Map<string, string>();
+
+  const managerAccounts = new Map<
+    string,
+    Awaited<ReturnType<typeof getStaffAccountById>>
+  >();
 
   for (
     let index = 0;
@@ -190,6 +210,11 @@ export async function getStaffCoachingCalendar(
     );
 
     batch.forEach((staffId, position) => {
+      managerAccounts.set(
+        staffId,
+        accounts[position]
+      );
+
       managerNames.set(
         staffId,
         accounts[position]?.displayName ??
@@ -207,7 +232,43 @@ export async function getStaffCoachingCalendar(
           appointment.tiktokCreatorId
         );
 
+        let assignmentReviewReason: string | undefined;
+
+        if (
+          canManageAssignments(staff) &&
+          appointment.status === "scheduled"
+        ) {
+          const coach = managerAccounts.get(
+            appointment.staffId
+          );
+
+          if (!creator) {
+            assignmentReviewReason =
+              "Creator is no longer on the agency roster.";
+          } else if (
+            !coach ||
+            coach.accessStatus !== "active"
+          ) {
+            assignmentReviewReason =
+              "Assigned coach is no longer active.";
+          } else if (
+            !canAccessAssignedCreator(
+              coach,
+              creator.group,
+              assignments.get(
+                creator.tiktokCreatorId
+              ) ?? null
+            )
+          ) {
+            assignmentReviewReason =
+              "Coach no longer has access to this creator.";
+          }
+        }
+
         return {
+          requiresAssignmentReview:
+            Boolean(assignmentReviewReason),
+          assignmentReviewReason,
           id: appointment.id,
           staffId: appointment.staffId,
           managerName:
@@ -220,8 +281,9 @@ export async function getStaffCoachingCalendar(
             creator?.username ??
             "Former Creator",
           managementGroup:
-            creator?.group ??
-            "Unavailable",
+            creator
+              ? normalizeManagementGroup(creator.group)
+              : "Unavailable",
           startAt: appointment.startAt,
           endAt: appointment.endAt,
           durationMinutes:
