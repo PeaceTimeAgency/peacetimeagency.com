@@ -19,6 +19,7 @@ export default function RosterManagement({
   const [selected, setSelected] = useState<string[]>([]);
   const [target, setTarget] = useState("");
   const [reason, setReason] = useState("");
+  const reasonBytes = new TextEncoder().encode(reason).length;
   const [confirm, setConfirm] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState(false);
@@ -113,7 +114,7 @@ export default function RosterManagement({
     selected.length <= 500 &&
     Boolean(targetName) &&
     reason.trim().length > 0 &&
-    reason.length <= 500;
+    reasonBytes <= 500;
 
   const controlClass =
     "rounded-xl border border-border bg-background px-4 py-3 text-sm disabled:opacity-50";
@@ -515,7 +516,7 @@ export default function RosterManagement({
             />
 
             <span className="block text-right text-xs text-foreground-muted">
-              {reason.length}/500
+              {reasonBytes}/500 bytes
             </span>
           </label>
 

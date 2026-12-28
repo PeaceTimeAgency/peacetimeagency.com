@@ -43,7 +43,7 @@ export async function transferCreators(input: TransferInput) {
     input.expectedRevision.length > 64 ||
     typeof input.reason !== "string" ||
     !input.reason.trim() ||
-    input.reason.length > 500
+    Buffer.byteLength(input.reason, "utf8") > 500
   ) {
     throw new Error("Invalid creator transfer request.");
   }

@@ -16,15 +16,36 @@ export const metadata: Metadata = {
   referrer: "no-referrer",
 };
 
-export default async function AssignmentHistoryPage() {
+export default async function AssignmentHistoryPage({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    page?: string | string[];
+  }>;
+}) {
   const staff = await getStaffSession();
 
   if (!staff) redirect("/staff/login");
   if (!canManageAssignments(staff)) notFound();
 
+  const params = await searchParams;
+
+  const rawPage = params.page;
+
+  const parsedPage =
+    typeof rawPage === "string" &&
+    /^[1-9][0-9]{0,14}$/.test(rawPage)
+      ? Number(rawPage)
+      : 1;
+
+  const requestedPage =
+    Number.isSafeInteger(parsedPage) && parsedPage >= 1
+      ? parsedPage
+      : 1;
+
   async function loadHistory() {
     const [history, roster, directory] = await Promise.all([
-      getAssignmentHistory(),
+      getAssignmentHistory(requestedPage),
       getAgencyRoster(),
       getAssignmentStaffDirectory(),
     ]);
@@ -115,9 +136,66 @@ export default async function AssignmentHistoryPage() {
               </p>
 
               <p className="mt-2 text-xs text-gray-500">
-                Showing {data.history.records.length} most recent changes.
+                {data.history.totalRecords === 0
+                  ? "No recorded changes."
+                  : `Showing ${((data.history.page - 1) * 100 + 1).toLocaleString("en-US")} to ${((data.history.page - 1) * 100 + data.history.records.length).toLocaleString("en-US")} of ${data.history.totalRecords.toLocaleString("en-US")} changes.`}
               </p>
             </section>
+
+            {!data.history.indexReady && (
+              <div
+                role="status"
+                className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-300"
+              >
+                The chronological history index requires maintenance.
+                Existing records remain available through legacy retrieval.
+              </div>
+            )}
+
+            <nav
+              aria-label="Assignment history pagination"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#11141d] p-4"
+            >
+              {data.history.page > 1 ? (
+                <Link
+                  href={`/staff/roster/history?page=${data.history.page - 1}`}
+                  prefetch={false}
+                  className="rounded-lg border border-white/10 px-4 py-2 text-sm text-gray-300 hover:bg-white/5"
+                >
+                  &larr; Previous
+                </Link>
+              ) : (
+                <span
+                  aria-disabled="true"
+                  className="rounded-lg border border-white/5 px-4 py-2 text-sm text-gray-600"
+                >
+                  &larr; Previous
+                </span>
+              )}
+
+              <span className="text-sm font-medium text-gray-300">
+                Page {data.history.page.toLocaleString("en-US")}
+                {" of "}
+                {data.history.totalPages.toLocaleString("en-US")}
+              </span>
+
+              {data.history.page < data.history.totalPages ? (
+                <Link
+                  href={`/staff/roster/history?page=${data.history.page + 1}`}
+                  prefetch={false}
+                  className="rounded-lg border border-white/10 px-4 py-2 text-sm text-gray-300 hover:bg-white/5"
+                >
+                  Next &rarr;
+                </Link>
+              ) : (
+                <span
+                  aria-disabled="true"
+                  className="rounded-lg border border-white/5 px-4 py-2 text-sm text-gray-600"
+                >
+                  Next &rarr;
+                </span>
+              )}
+            </nav>
 
             <section className="overflow-hidden rounded-2xl border border-white/10 bg-[#11141d]">
               {data.history.records.length === 0 ? (

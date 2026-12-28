@@ -61,37 +61,149 @@ function validateHistory(
   return record;
 }
 
-export async function getAssignmentHistory() {
+export async function getAssignmentHistory(
+  requestedPage = 1
+) {
   const staff = await getStaffSession();
 
   if (!staff || !canManageAssignments(staff)) {
     throw new Error("Assignment authorization required.");
   }
 
-  const { redis, historyKey } = getAssignmentDatabase();
-
-  const count = await redis.hlen(historyKey);
-
-  if (count > MAX_HISTORY_RECORDS) {
-    throw new Error("Assignment history exceeds retrieval limits.");
+  if (
+    !Number.isSafeInteger(requestedPage) ||
+    requestedPage < 1
+  ) {
+    throw new Error("Invalid history page.");
   }
 
-  const records = await redis.hgetall<
-    Record<string, AssignmentHistory>
-  >(historyKey);
+  const { redis, historyKey, historyIndexKey } =
+    getAssignmentDatabase();
 
-  const entries = Object.entries(records ?? {});
+  const result = await redis.eval<
+    string[],
+    [number, number, string[], unknown[]]
+  >(`
+    local count = redis.call('HLEN', KEYS[1])
+    local indexed = redis.call('ZCARD', KEYS[2])
 
-  if (entries.length > MAX_HISTORY_RECORDS) {
-    throw new Error("Assignment history exceeds retrieval limits.");
-  }
+    if count ~= indexed then
+      return {-1, 1, {}, {}}
+    end
 
-  const history = entries
-    .map(([id, record]) => validateHistory(id, record))
-    .sort((a, b) =>
-      Date.parse(b.changedAt) - Date.parse(a.changedAt) ||
-      b.id.localeCompare(a.id)
+    local limit = tonumber(ARGV[1])
+    local pages = math.max(1, math.ceil(count / limit))
+    local page = math.min(tonumber(ARGV[2]), pages)
+    local offset = (page - 1) * limit
+
+    local ids = redis.call(
+      'ZREVRANGE', KEYS[2],
+      offset, offset + limit - 1
+    )
+
+    local records = {}
+
+    for _, id in ipairs(ids) do
+      local raw = redis.call('HGET', KEYS[1], id)
+
+      if not raw then
+        return {-1, 1, {}, {}}
+      end
+
+      table.insert(records, raw)
+    end
+
+    return {count, page, ids, records}
+  `, [
+    historyKey,
+    historyIndexKey,
+  ], [
+    String(DISPLAY_LIMIT),
+    String(requestedPage),
+  ]);
+
+  const [count, indexedPage, ids, values] = result;
+
+  let history: AssignmentHistory[];
+  let totalRecords: number;
+  let page: number;
+  let indexReady: boolean;
+
+  if (count === -1) {
+    // Preserve access to legacy, unindexed history.
+    const legacyCount = await redis.hlen(historyKey);
+
+    if (legacyCount > MAX_HISTORY_RECORDS) {
+      throw new Error("Assignment history index requires maintenance.");
+    }
+
+    const records = await redis.hgetall<
+      Record<string, AssignmentHistory>
+    >(historyKey);
+
+    const entries = Object.entries(records ?? {});
+
+    if (entries.length > MAX_HISTORY_RECORDS) {
+      throw new Error("Assignment history exceeds retrieval limits.");
+    }
+
+    const sorted = entries
+      .map(([id, record]) => validateHistory(id, record))
+      .sort((a, b) =>
+        Date.parse(b.changedAt) - Date.parse(a.changedAt) ||
+        b.id.localeCompare(a.id)
+      );
+
+    totalRecords = sorted.length;
+
+    page = Math.min(
+      requestedPage,
+      Math.max(1, Math.ceil(totalRecords / DISPLAY_LIMIT))
     );
+
+    const offset = (page - 1) * DISPLAY_LIMIT;
+
+    history = sorted.slice(
+      offset,
+      offset + DISPLAY_LIMIT
+    );
+
+    indexReady = false;
+  } else {
+    if (
+      !Number.isSafeInteger(count) ||
+      count < 0 ||
+      !Number.isSafeInteger(indexedPage) ||
+      indexedPage < 1 ||
+      !Array.isArray(ids) ||
+      !Array.isArray(values) ||
+      ids.length !== values.length ||
+      ids.length > DISPLAY_LIMIT ||
+      ids.length !== Math.min(
+        DISPLAY_LIMIT,
+        Math.max(0, count - (indexedPage - 1) * DISPLAY_LIMIT)
+      )
+    ) {
+      throw new Error("Invalid assignment history index response.");
+    }
+
+    history = ids.map((id, index) => {
+      const value = values[index];
+
+      const record = typeof value === "string"
+        ? JSON.parse(value)
+        : value;
+
+      return validateHistory(
+        id,
+        record as AssignmentHistory
+      );
+    });
+
+    totalRecords = count;
+    page = indexedPage;
+    indexReady = true;
+  }
 
   const currentStaff = await getStaffSession();
 
@@ -105,7 +217,13 @@ export async function getAssignmentHistory() {
   }
 
   return {
-    totalRecords: history.length,
-    records: history.slice(0, DISPLAY_LIMIT),
+    totalRecords,
+    records: history,
+    page,
+    totalPages: Math.max(
+      1,
+      Math.ceil(totalRecords / DISPLAY_LIMIT)
+    ),
+    indexReady,
   };
 }

@@ -22,7 +22,7 @@ function validateAssignment(
     typeof record.assignedAt !== "string" ||
     !Number.isFinite(Date.parse(record.assignedAt)) ||
     typeof record.reason !== "string" ||
-    record.reason.length > 500
+    Buffer.byteLength(record.reason, "utf8") > 500
   ) {
     throw new Error("Invalid stored creator assignment.");
   }
