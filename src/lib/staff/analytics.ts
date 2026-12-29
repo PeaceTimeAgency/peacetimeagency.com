@@ -1,3 +1,4 @@
+import { getAnalyticsFreshness } from "./analytics-freshness";
 import { getBackstageDisplay } from "@/lib/analytics/backstage-display";
 
 import "server-only";
@@ -96,11 +97,26 @@ export async function getStaffAnalyticsDirectory() {
       a.username.localeCompare(b.username)
     );
 
+  const enriched = [];
+
+  for (let i = 0; i < creators.length; i += 5) {
+    const batch = await Promise.all(
+      creators.slice(i, i + 5).map(async creator => ({
+        ...creator,
+        freshness: await getAnalyticsFreshness(
+          creator.tiktokCreatorId
+        ),
+      }))
+    );
+
+    enriched.push(...batch);
+  }
+
   return {
     importedAt: roster.importedAt,
     exportedAt: roster.exportedAt,
     creatorCount: creators.length,
-    creators,
+    creators: enriched,
   };
 }
 

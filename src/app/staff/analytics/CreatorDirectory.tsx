@@ -3,7 +3,15 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+type Freshness = {
+  status: "available" | "identity_required" | "unavailable";
+  officialUpdatedAt: string | null;
+  sessionsUpdatedAt: string | null;
+  latestStreamAt: string | null;
+};
+
 type Creator = {
+  freshness: Freshness;
   tiktokCreatorId: string;
   username: string;
   group: string | null;
@@ -14,6 +22,95 @@ type Creator = {
   validLiveDaysL30D: number | null;
   liveDurationL30D: number | null;
 };
+
+type FreshnessStatus =
+  | "today"
+  | "recent"
+  | "outdated"
+  | "missing"
+  | "identity_required"
+  | "unavailable";
+
+function freshnessStatus(
+  freshness: Freshness,
+  timestamp: string | null
+): FreshnessStatus {
+  if (freshness.status !== "available") {
+    return freshness.status;
+  }
+
+  if (!timestamp) return "missing";
+
+  const time = Date.parse(timestamp);
+  if (!Number.isFinite(time)) return "unavailable";
+
+  const formatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Chicago",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+
+  const now = Date.now();
+  if (time > now) return "unavailable";
+
+  if (formatter.format(time) === formatter.format(now)) {
+    return "today";
+  }
+
+  return now - time <= 3 * 86400000
+    ? "recent"
+    : "outdated";
+}
+
+const statusLabels: Record<FreshnessStatus, string> = {
+  today: "Updated today",
+  recent: "Recent",
+  outdated: "Needs update",
+  missing: "Not imported",
+  identity_required: "Identity required",
+  unavailable: "Unavailable",
+};
+
+const statusColors: Record<FreshnessStatus, string> = {
+  today: "text-green-500",
+  recent: "text-blue-500",
+  outdated: "text-amber-500",
+  missing: "text-red-500",
+  identity_required: "text-amber-500",
+  unavailable: "text-foreground-muted",
+};
+
+function formatTimestamp(value: string) {
+  return new Date(value).toLocaleString("en-US", {
+    timeZone: "America/Chicago",
+    dateStyle: "medium",
+    timeStyle: "short",
+  }) + " CT";
+}
+
+function FreshnessIndicator({
+  freshness,
+  timestamp,
+}: {
+  freshness: Freshness;
+  timestamp: string | null;
+}) {
+  const status = freshnessStatus(freshness, timestamp);
+
+  return (
+    <div>
+      <div className={`text-xs font-semibold ${statusColors[status]}`}>
+        ● {statusLabels[status]}
+      </div>
+      {timestamp && status !== "unavailable" && (
+        <div className="mt-1 text-xs text-foreground-muted">
+          {formatTimestamp(timestamp)}
+        </div>
+      )}
+    </div>
+  );
+}
 
 type SortKey =
   | "username"
@@ -35,6 +132,7 @@ export default function CreatorDirectory({
   creators: Creator[];
 }) {
   const [search, setSearch] = useState("");
+  const [freshnessFilter, setFreshnessFilter] = useState("");
   const [group, setGroup] = useState("");
   const [manager, setManager] = useState("");
   const [sort, setSort] =
@@ -77,7 +175,27 @@ export default function CreatorDirectory({
           !manager ||
           (creator.managerIdentity ?? "Unassigned") === manager;
 
-        return matchesGroup && matchesManager && matchesSearch;
+        const official = freshnessStatus(
+          creator.freshness,
+          creator.freshness.officialUpdatedAt
+        );
+
+        const sessions = freshnessStatus(
+          creator.freshness,
+          creator.freshness.sessionsUpdatedAt
+        );
+
+        const matchesFreshness =
+          !freshnessFilter ||
+          (freshnessFilter === "attention"
+            ? [official, sessions].some(status =>
+                ["outdated", "missing", "identity_required", "unavailable"].includes(status)
+              )
+            : official === freshnessFilter ||
+              sessions === freshnessFilter);
+
+        return matchesGroup && matchesManager &&
+          matchesSearch && matchesFreshness;
       })
       .sort((a, b) => {
         const direction = descending ? -1 : 1;
@@ -100,7 +218,7 @@ export default function CreatorDirectory({
         return direction * (first - second) ||
           a.username.localeCompare(b.username);
       });
-  }, [creators, search, group, manager, sort, descending]);
+  }, [creators, search, group, manager, sort, descending, freshnessFilter]);
 
   const totalDiamonds = filtered.reduce(
     (sum, creator) => sum + (creator.diamondsL30D ?? 0),
@@ -191,6 +309,22 @@ export default function CreatorDirectory({
         </select>
 
         <select
+          aria-label="Analytics update status"
+          value={freshnessFilter}
+          onChange={(e) => setFreshnessFilter(e.target.value)}
+          className={controlClass}
+        >
+          <option value="">All update statuses</option>
+          <option value="attention">Needs attention</option>
+          <option value="today">Updated today</option>
+          <option value="recent">Recently updated</option>
+          <option value="outdated">Needs update</option>
+          <option value="missing">Not imported</option>
+          <option value="identity_required">Identity required</option>
+          <option value="unavailable">Unavailable</option>
+        </select>
+
+        <select
           aria-label="Sort creators"
           value={sort}
           onChange={(e) =>
@@ -216,6 +350,7 @@ export default function CreatorDirectory({
           type="button"
           onClick={() => {
             setSearch("");
+            setFreshnessFilter("");
             setGroup("");
             setManager("");
             setSort("diamondsL30D");
@@ -229,12 +364,14 @@ export default function CreatorDirectory({
       </div>
 
       <div className="overflow-x-auto rounded-2xl border border-border bg-background">
-        <table className="w-full min-w-[800px] text-left text-sm">
+        <table className="w-full min-w-[1200px] text-left text-sm">
           <thead className="border-b border-border text-xs uppercase text-foreground-muted">
             <tr>
               <th className="p-4">Creator</th>
               <th className="p-4">Backstage Group</th>
               <th className="p-4">Assigned Staff</th>
+              <th className="p-4">Official Analytics</th>
+              <th className="p-4">Individual Sessions</th>
               <th className="p-4 text-right">Diamonds</th>
               <th className="p-4 text-right">Valid Days</th>
               <th className="p-4 text-right">Live Hours</th>
@@ -283,6 +420,26 @@ export default function CreatorDirectory({
                   )}
                 </td>
 
+                <td className="p-4">
+                  <FreshnessIndicator
+                    freshness={creator.freshness}
+                    timestamp={creator.freshness.officialUpdatedAt}
+                  />
+                </td>
+
+                <td className="p-4">
+                  <FreshnessIndicator
+                    freshness={creator.freshness}
+                    timestamp={creator.freshness.sessionsUpdatedAt}
+                  />
+                  {creator.freshness.latestStreamAt &&
+                    creator.freshness.status === "available" && (
+                    <div className="mt-2 text-xs text-foreground-muted">
+                      Latest stream: {formatTimestamp(creator.freshness.latestStreamAt)}
+                    </div>
+                  )}
+                </td>
+
                 <td className="p-4 text-right font-semibold text-primary">
                   {formatNumber(creator.diamondsL30D)}
                 </td>
@@ -300,7 +457,7 @@ export default function CreatorDirectory({
             {filtered.length === 0 && (
               <tr>
                 <td
-                  colSpan={6}
+                  colSpan={8}
                   className="p-10 text-center text-foreground-muted"
                 >
                   No creators match your filters.
@@ -315,7 +472,10 @@ export default function CreatorDirectory({
         Performance figures reflect the latest imported
         rolling 30-day agency roster, not real-time
         or calendar-month analytics. Missing values
-        are displayed as a dash.
+        are displayed as a dash. Update indicators reflect
+        the last saved analytics changes, not live TikTok data
+        or complete reporting coverage. Recent means within
+        72 hours. Status filters match either analytics column.
       </p>
 
     </section>
