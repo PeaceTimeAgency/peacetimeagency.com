@@ -1,10 +1,10 @@
 
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 type Freshness = {
-  status: "available" | "identity_required" | "unavailable";
+  status: "available" | "identity_required" | "unavailable" | "loading";
   officialUpdatedAt: string | null;
   sessionsUpdatedAt: string | null;
   latestStreamAt: string | null;
@@ -24,6 +24,7 @@ type Creator = {
 };
 
 type FreshnessStatus =
+  | "loading"
   | "today"
   | "recent"
   | "outdated"
@@ -64,6 +65,7 @@ function freshnessStatus(
 }
 
 const statusLabels: Record<FreshnessStatus, string> = {
+  loading: "Checking...",
   today: "Updated today",
   recent: "Recent",
   outdated: "Needs update",
@@ -73,6 +75,7 @@ const statusLabels: Record<FreshnessStatus, string> = {
 };
 
 const statusColors: Record<FreshnessStatus, string> = {
+  loading: "text-foreground-muted",
   today: "text-green-500",
   recent: "text-blue-500",
   outdated: "text-amber-500",
@@ -127,10 +130,81 @@ function formatNumber(value: number | null) {
 }
 
 export default function CreatorDirectory({
-  creators,
+  creators: rosterCreators,
 }: {
-  creators: Creator[];
+  creators: Omit<Creator, "freshness">[];
 }) {
+  const [freshnessMap, setFreshnessMap] =
+    useState<Map<string, Freshness>>(new Map());
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+
+    setLoading(true);
+    setLoadFailed(false);
+    setFreshnessMap(new Map());
+    setFreshnessFilter("");
+
+    async function loadFreshness() {
+      try {
+        const response = await fetch(
+          "/api/staff/analytics/freshness",
+          {
+            cache: "no-store",
+            credentials: "same-origin",
+            signal: controller.signal,
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error("Analytics unavailable.");
+        }
+
+        const data = await response.json();
+
+        if (!Array.isArray(data.results)) {
+          throw new Error("Invalid analytics response.");
+        }
+
+        const next = new Map<string, Freshness>();
+
+        for (const row of data.results) {
+          next.set(row.tiktokCreatorId, row.freshness);
+        }
+
+        if (active) setFreshnessMap(next);
+      } catch {
+        if (active) setLoadFailed(true);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    void loadFreshness();
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [rosterCreators, attempt]);
+
+  const creators = useMemo<Creator[]>(() =>
+    rosterCreators.map(creator => ({
+      ...creator,
+      freshness: freshnessMap.get(creator.tiktokCreatorId) ?? {
+        status: loading ? "loading" : "unavailable",
+        officialUpdatedAt: null,
+        sessionsUpdatedAt: null,
+        latestStreamAt: null,
+      },
+    })),
+    [rosterCreators, freshnessMap, loading]
+  );
+
   const [search, setSearch] = useState("");
   const [freshnessFilter, setFreshnessFilter] = useState("");
   const [group, setGroup] = useState("");
@@ -310,6 +384,7 @@ export default function CreatorDirectory({
 
         <select
           aria-label="Analytics update status"
+          disabled={loading}
           value={freshnessFilter}
           onChange={(e) => setFreshnessFilter(e.target.value)}
           className={controlClass}
@@ -361,6 +436,28 @@ export default function CreatorDirectory({
           Reset
         </button>
 
+      </div>
+
+      <div aria-live="polite">
+        {loading && (
+          <p className="text-sm text-foreground-muted">
+            Checking analytics update history...
+          </p>
+        )}
+        {loadFailed && (
+          <div className="flex items-center gap-3">
+            <p className="text-sm text-foreground-muted">
+              Analytics update history could not be loaded.
+            </p>
+            <button
+              type="button"
+              className="text-sm text-primary hover:underline"
+              onClick={() => setAttempt(value => value + 1)}
+            >
+              Retry
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="overflow-x-auto rounded-2xl border border-border bg-background">

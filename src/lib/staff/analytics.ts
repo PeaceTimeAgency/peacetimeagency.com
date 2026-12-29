@@ -97,27 +97,37 @@ export async function getStaffAnalyticsDirectory() {
       a.username.localeCompare(b.username)
     );
 
-  const enriched = [];
+  return {
+    importedAt: roster.importedAt,
+    exportedAt: roster.exportedAt,
+    creatorCount: creators.length,
+    creators,
+  };
+}
 
-  for (let i = 0; i < creators.length; i += 25) {
+export async function getStaffAnalyticsFreshness() {
+  const directory = await getStaffAnalyticsDirectory();
+
+  if (!directory) {
+    throw new Error("Analytics directory unavailable.");
+  }
+
+  const results = [];
+
+  for (let i = 0; i < directory.creators.length; i += 25) {
     const batch = await Promise.all(
-      creators.slice(i, i + 25).map(async creator => ({
-        ...creator,
+      directory.creators.slice(i, i + 25).map(async creator => ({
+        tiktokCreatorId: creator.tiktokCreatorId,
         freshness: await getAnalyticsFreshness(
           creator.tiktokCreatorId
         ),
       }))
     );
 
-    enriched.push(...batch);
+    results.push(...batch);
   }
 
-  return {
-    importedAt: roster.importedAt,
-    exportedAt: roster.exportedAt,
-    creatorCount: creators.length,
-    creators: enriched,
-  };
+  return results;
 }
 
 export async function getStaffCreatorAnalytics(
