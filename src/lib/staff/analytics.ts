@@ -99,9 +99,9 @@ export async function getStaffAnalyticsDirectory() {
 
   const enriched = [];
 
-  for (let i = 0; i < creators.length; i += 5) {
+  for (let i = 0; i < creators.length; i += 25) {
     const batch = await Promise.all(
-      creators.slice(i, i + 5).map(async creator => ({
+      creators.slice(i, i + 25).map(async creator => ({
         ...creator,
         freshness: await getAnalyticsFreshness(
           creator.tiktokCreatorId

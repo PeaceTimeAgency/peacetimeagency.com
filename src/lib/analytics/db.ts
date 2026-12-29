@@ -1,5 +1,6 @@
 
-import { Redis } from "@upstash/redis";
+import type { Redis } from "@upstash/redis";
+import { redis } from "@/lib/redis";
 import type { LiveSession } from "./types";
 
 const ANALYTICS_PREFIX = "pta:analytics:v1";
@@ -24,7 +25,7 @@ export function getAnalyticsRedis(): Redis {
     );
   }
 
-  return new Redis({ url, token });
+  return redis;
 }
 
 export function getCreatorKey(creatorId: string): string {
