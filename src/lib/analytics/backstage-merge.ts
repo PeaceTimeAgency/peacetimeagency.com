@@ -81,6 +81,12 @@ export function prepareBackstageMerge(
       "Daily history is incomplete. Missing dates are not zero."
   );
 
+  if (!periodStart.endsWith("-01")) {
+    warnings.push(
+      "Partial-month report. Totals reflect only the displayed reporting period."
+    );
+  }
+
   if (missingDays > 0) {
     warnings.push(
       "Daily history is incomplete. Missing dates are not zero."

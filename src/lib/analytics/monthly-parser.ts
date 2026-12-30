@@ -80,11 +80,11 @@ export function parseMonthlyOverview(
 
       const raw = section.slice(valueStart, end).trim();
 
-      const match = /^(.+?)\s+vs\.\s+(\d{2}\/\d{2}\/\d{4})\s+[–—-]\s+(\d{2}\/\d{2}\/\d{4})\s+(.+?)\s+([+-]?\d+(?:\.\d+)?%|--|—|-|N\/A)$/i
+      const match = /^(.+?)\s+vs\.\s+(\d{2}\/\d{2}\/\d{4})\s+[–—-]\s+(\d{2}\/\d{2}\/\d{4})\s+(.+?)(?:\s+([+-]?(?:\d+(?:\.\d+)?|∞)%|--|—|-|N\/A))?$/i
         .exec(raw);
 
       if (!match) {
-        if (/\\bvs\\.?\\s/i.test(raw)) {
+        if (/\bvs\.?\s/i.test(raw)) {
           throw new Error(`Unsupported metric format: ${label}`);
         }
 
@@ -126,8 +126,23 @@ export function parseMonthlyOverview(
       previousPeriodEnd = to;
 
       const current = parseMonthlyValue(match[1], kind);
+      if (
+        match[5] === undefined &&
+        !/^(?:--|—|-|N\/A)$/i.test(match[4])
+      ) {
+        throw new Error(`Missing comparison change: ${label}`);
+      }
+
       const previous = parseMonthlyValue(match[4], kind);
-      const changePercent = parseMonthlyChange(match[5]);
+      const changePercent = parseMonthlyChange(match[5] ?? "");
+
+      if (match[5] && /^[+-]?∞%$/.test(match[5])) {
+        if (previous.value !== 0) {
+          throw new Error("Invalid monthly percentage change.");
+        }
+
+        warnings.push(`${label}: percentage change is undefined.`);
+      }
 
       if (current.value === null) {
         warnings.push(`${label} is unavailable.`);

@@ -155,10 +155,9 @@ export function extractMonthlyOverviewSections(
 
   if (
     periodStart > periodEnd ||
-    !periodStart.endsWith("-01") ||
     periodStart.slice(0, 7) !== periodEnd.slice(0, 7)
   ) {
-    throw new Error("Expected a month-to-date reporting period.");
+    throw new Error("Reporting dates must be ordered and within the same calendar month.");
   }
 
   const coreMetrics = findSection(

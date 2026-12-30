@@ -97,6 +97,10 @@ export function parseMonthlyChange(
 ): number | null {
   const value = raw.trim();
 
+  if (/^[+-]?∞%$/.test(value)) {
+    return null;
+  }
+
   if (/^(?:--|—|-|N\/A)?$/i.test(value)) {
     return null;
   }

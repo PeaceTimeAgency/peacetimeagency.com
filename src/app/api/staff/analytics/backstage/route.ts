@@ -154,6 +154,50 @@ export async function POST(request: NextRequest) {
       }, knownErrors[message]);
     }
 
+    const reportErrors: Record<string, string> = {
+      "Backstage reporting timezone must be UTC+00:00.":
+        "Set the Backstage reporting timezone to UTC+00:00 before saving the report.",
+
+      "Missing or unexpected Backstage match filters.":
+        "The report may be incomplete. Wait for Backstage to finish loading before saving.",
+
+      "Ambiguous Backstage match filter.":
+        "Unable to verify the match filters. Reload Backstage and save the report again.",
+
+      "Unable to verify Backstage match filter.":
+        "Unable to verify the match filters. Reload Backstage and save the report again.",
+
+      "Turn off Display match data only before exporting.":
+        "Turn off all Display match data only filters before saving the report.",
+
+      "Reporting dates must be ordered and within the same calendar month.":
+        "Select a reporting period within one calendar month. Partial-month reports are supported.",
+
+      "Invalid monthly count.":
+        "The report contains an unsupported numerical format. Save a fresh Backstage report and try again.",
+
+      "Invalid monthly duration.":
+        "The report contains an unsupported duration format.",
+
+      "Invalid monthly percentage.":
+        "The report contains an unsupported percentage format.",
+
+      "Invalid monthly percentage change.":
+        "The report contains an unsupported comparison format.",
+
+      "Inconsistent comparison periods.":
+        "The report contains inconsistent comparison dates. Reload Backstage and save again.",
+
+      "Valid Live days exceed reporting period.":
+        "The reported valid Live days exceed the selected reporting period."
+    };
+
+    if (Object.prototype.hasOwnProperty.call(reportErrors, message)) {
+      return respond({
+        error: reportErrors[message]
+      }, 422);
+    }
+
     console.error("[BACKSTAGE] Import operation failed.");
 
     return respond({

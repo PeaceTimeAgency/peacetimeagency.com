@@ -290,9 +290,9 @@ export default function BackstageImport({
 
           <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-foreground-muted">
             <li>Open the correct creator in TikTok Live Backstage.</li>
-            <li>Set the reporting period from the first day of the month through the desired report date.</li>
+            <li>Select a reporting period within one calendar month. Start on the first day whenever available. Partial-month reports are supported.</li>
             <li>Use UTC+00:00 and turn off Display match data only.</li>
-            <li>Wait for the analytics to finish loading.</li>
+            <li>Wait for all analytics and daily performance tables to finish loading before saving the HTML file.</li>
             <li>Press Ctrl+S and save as HTML.</li>
             <li>Upload the saved HTML or HTM file below.</li>
           </ol>
