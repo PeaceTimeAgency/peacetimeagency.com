@@ -105,11 +105,11 @@ export function parseMonthlyChange(
     return null;
   }
 
-  if (!/^[+-]?\d+(?:\.\d+)?%$/.test(value)) {
+  if (!/^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%$/.test(value)) {
     throw new Error("Invalid monthly percentage change.");
   }
 
-  const result = Number(value.slice(0, -1));
+  const result = Number(value.slice(0, -1).replace(/,/g, ""));
 
   if (!Number.isFinite(result)) {
     throw new Error("Invalid monthly percentage change.");

@@ -80,7 +80,7 @@ export function parseMonthlyOverview(
 
       const raw = section.slice(valueStart, end).trim();
 
-      const match = /^(.+?)\s+vs\.\s+(\d{2}\/\d{2}\/\d{4})\s+[–—-]\s+(\d{2}\/\d{2}\/\d{4})\s+(.+?)(?:\s+([+-]?(?:\d+(?:\.\d+)?|∞)%|--|—|-|N\/A))?$/i
+      const match = /^(.+?)\s+vs\.\s+(\d{2}\/\d{2}\/\d{4})\s+[–—-]\s+(\d{2}\/\d{2}\/\d{4})\s+(.+?)(?:\s+([+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|∞)%|--|—|-|N\/A))?$/i
         .exec(raw);
 
       if (!match) {
