@@ -48,7 +48,6 @@ export function getMonthlyPeriodField(
     !validDate(periodStart) ||
     !validDate(periodEnd) ||
     periodStart > periodEnd ||
-    !periodStart.endsWith("-01") ||
     periodStart.slice(0, 7) !== periodEnd.slice(0, 7)
   ) {
     throw new Error("Invalid monthly reporting period.");
@@ -100,6 +99,8 @@ export async function getMonthlyOverviews(
       return record;
     })
     .sort((a, b) =>
+      b.month.localeCompare(a.month) ||
+      a.periodStart.localeCompare(b.periodStart) ||
       b.periodEnd.localeCompare(a.periodEnd)
     );
 }

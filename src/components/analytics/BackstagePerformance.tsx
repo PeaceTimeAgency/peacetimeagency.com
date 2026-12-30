@@ -128,6 +128,16 @@ export default function BackstagePerformance({
 
   const { overview, daily, coveredDays, reportingDays } = data;
 
+  const partialMonth = Boolean(
+    overview && !overview.periodStart.endsWith("-01")
+  );
+
+  const newerDailyData = Boolean(
+    overview && daily.some(record =>
+      record.date > overview.periodEnd
+    )
+  );
+
   if (!overview && daily.length === 0) {
     return (
       <section className="rounded-2xl border border-border bg-background p-6">
@@ -159,7 +169,7 @@ export default function BackstagePerformance({
         </p>
 
         <h2 className="mt-2 text-2xl font-black">
-          Monthly Performance
+          {partialMonth ? "Partial-Month Performance" : "Monthly Performance"}
         </h2>
 
         <p className="mt-1 text-sm text-foreground-muted">
@@ -173,6 +183,19 @@ export default function BackstagePerformance({
             <p>
               Reporting period: {overview.periodStart} through {overview.periodEnd}
             </p>
+
+            {partialMonth && (
+              <p className="mt-2 font-semibold text-amber-500">
+                Partial-month report. Totals reflect only the displayed reporting period.
+              </p>
+            )}
+
+            {newerDailyData && (
+              <p className="mt-2 text-amber-500">
+                Newer daily records are available below.
+                Overview totals reflect the reporting period shown above.
+              </p>
+            )}
 
             {overview.previousPeriodStart && overview.previousPeriodEnd && (
               <p>
@@ -192,7 +215,7 @@ export default function BackstagePerformance({
           </div>
 
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Metric label="Monthly Diamonds" metric={overview.diamonds} />
+            <Metric label={partialMonth ? "Reporting Period Diamonds" : "Monthly Diamonds"} metric={overview.diamonds} />
             <Metric label="Valid Live Days" metric={overview.validLiveDays} />
             <Metric label="Live Duration" metric={overview.durationSeconds} />
             <Metric label="Live Streams" metric={overview.liveStreams} />
