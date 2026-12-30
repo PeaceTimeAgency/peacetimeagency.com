@@ -173,6 +173,54 @@ export function parseTikTokAnalytics(
   const importedAt = new Date().toISOString();
   const lines = rawText.split(/\r?\n/);
 
+  // Backstage may place optional session fields on separate lines.
+  const timestampPattern =
+    /^\d{1,2}\/\d{1,2}\/\d{4}\s+\d{1,2}:\d{2}:\d{2}$/;
+
+  for (let i = 0; i < lines.length; i++) {
+    const fields = lines[i].trim()
+      .split(/\t+| {2,}/)
+      .map(value => value.trim());
+
+    if (
+      ![13, 14].includes(fields.length) ||
+      !timestampPattern.test(fields[12])
+    ) {
+      continue;
+    }
+
+    const inlineEndTime = fields.length === 14;
+    const endTime = inlineEndTime
+      ? fields[13]
+      : lines[i + 1]?.trim() ?? "";
+
+    const consumedLines = inlineEndTime ? 1 : 2;
+    const liveType =
+      lines[i + consumedLines]?.trim() ?? "";
+
+    if (
+      !timestampPattern.test(endTime) ||
+      !/^Normal$/i.test(liveType)
+    ) {
+      continue;
+    }
+
+    // Convert to the existing validated date-first extended layout.
+    lines[i] = [
+      fields[12], endTime, fields[5],
+      fields[2], fields[3], fields[4],
+      fields[6], fields[7], fields[8],
+      fields[9], fields[0], fields[1],
+      fields[10], fields[11], liveType
+    ].join("\t");
+
+    for (let offset = 1; offset <= consumedLines; offset++) {
+      lines[i + offset] = "";
+    }
+
+    i += consumedLines;
+  }
+
   lines.forEach((line, index) => {
     const trimmed = line.trim();
 

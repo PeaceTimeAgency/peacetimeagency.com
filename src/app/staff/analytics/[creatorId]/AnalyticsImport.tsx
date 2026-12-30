@@ -58,6 +58,12 @@ export default function AnalyticsImport({ creatorId, username }: { creatorId: st
             <option value="America/Chicago">Central Time</option><option value="America/New_York">Eastern Time</option><option value="America/Denver">Mountain Time</option><option value="America/Los_Angeles">Pacific Time</option><option value="UTC">UTC</option>
           </select>
         </label>
+        <div className="rounded-xl border border-border p-4 text-sm text-foreground-muted">
+          <p className="font-semibold text-foreground">Before copying analytics</p>
+          <p className="mt-2">Open the individual Live streams table and enable all 16 columns for best compatibility.</p>
+          <p className="mt-2">Replay status, End time and Live type may be disabled together if copying fails. Keep all analytics metrics and Start time enabled.</p>
+          <p className="mt-2">Wait for the table to finish loading, copy the stream records and review the preview before saving.</p>
+        </div>
         <label className="block text-sm font-semibold">TikTok Backstage analytics
           <textarea value={rawText} disabled={busy} maxLength={250000} onChange={e => { setRawText(e.target.value); clearPreview(); }} rows={8} placeholder="Paste Live analytics including the Start time column..." className="mt-2 block w-full rounded-xl border border-border bg-background p-3 font-mono text-sm" />
         </label>

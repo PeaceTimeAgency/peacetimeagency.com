@@ -220,6 +220,7 @@ export default function SessionHtmlImport({
           <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-foreground-muted">
             <li>Open the correct creator in TikTok Live Backstage.</li>
             <li>Navigate to the individual Live stream table.</li>
+            <li>Enable all 16 columns for best compatibility. Replay status, End time and Live type are optional, but all analytics metrics and Start time must remain enabled.</li>
             <li>Display as many stream records as available.</li>
             <li>Wait for the table to finish loading.</li>
             <li>Press Ctrl+S and save as HTML.</li>

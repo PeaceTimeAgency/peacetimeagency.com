@@ -38,7 +38,7 @@ export function parseBackstageSessions(
     const headers = table.headers.map(normalize);
     return SESSION_HEADERS.every(header =>
       headers.includes(header)
-    ) && headers.includes("end time");
+    );
   });
 
   if (matches.length !== 1) {
@@ -75,7 +75,15 @@ export function parseBackstageSessions(
       throw new Error("Missing or invalid session field.");
     }
 
-    const endTime = row[headers.indexOf("end time")];
+    const endPosition = headers.indexOf("end time");
+
+    // End time is optional when the column is disabled.
+    // All stored analytics fields remain required.
+    if (endPosition === -1) {
+      return values.join(String.fromCharCode(9));
+    }
+
+    const endTime = row[endPosition];
 
     if (!endTime.trim() || /[\t\r\n]/.test(endTime)) {
       throw new Error("Missing or invalid end time.");
