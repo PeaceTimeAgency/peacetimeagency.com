@@ -1,6 +1,7 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
+import { canManageEducation } from "@/lib/education/permissions";
 import { redirect } from "next/navigation";
 import {
   getStaffSession,
@@ -189,6 +190,16 @@ if (staff.role === "recruiter") {
 >
   Creator Analytics
 </Link>
+
+{canManageEducation(staff) && (
+  <Link
+    href="/staff/education"
+    prefetch={false}
+    className="rounded-xl border border-primary/30 bg-primary/10 px-5 py-3 text-sm font-semibold text-primary transition-colors hover:bg-primary/20"
+  >
+    Education Management
+  </Link>
+)}
 
 {canManageAssignments(staff) && (
   <Link
