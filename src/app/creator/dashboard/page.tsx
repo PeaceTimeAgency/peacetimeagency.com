@@ -204,44 +204,53 @@ export default async function CreatorDashboard({ searchParams }: {
     ? [
         {
           label: "Impressions",
+          metric: "impressions" as const,
           value: formatNumber(summary.impressions),
         },
         {
           label: "Total Viewers",
+          metric: "totalViewers" as const,
           value: formatNumber(summary.viewers),
         },
         {
           label: "New Followers",
+          metric: "newFollowers" as const,
           value: formatNumber(summary.newFollowers),
         },
         {
           label: "Average Watch Time",
+          metric: "averageWatchTime" as const,
           value: formatDuration(
             summary.averageWatchSeconds
           ),
         },
         {
           label: "Peak Concurrent Viewers",
+          metric: "peakConcurrentViewers" as const,
           value: formatNumber(
             summary.peakConcurrentViewers
           ),
         },
         {
           label: "Average Concurrent Viewers",
+          metric: "averageConcurrentViewers" as const,
           value: formatNumber(
             summary.averageConcurrentViewers
           ),
         },
         {
           label: "Total Gifts",
+          metric: "totalGifts" as const,
           value: formatNumber(summary.gifts),
         },
         {
           label: "Gifters",
+          metric: "gifters" as const,
           value: formatNumber(summary.gifters),
         },
         {
           label: "Commenters",
+          metric: "commenters" as const,
           value: formatNumber(summary.commenters),
         },
       ]
@@ -455,27 +464,12 @@ export default async function CreatorDashboard({ searchParams }: {
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-6 items-start">
                 {performance.map((stat) => (
-                  stat.label === "Average Watch Time" ? (
-                    <EducationalMetric
-                      key={stat.label}
-                      metric="averageWatchTime"
-                      label={stat.label}
-                      value={stat.value}
-                    />
-                  ) : (
-                  <div
+                  <EducationalMetric
                     key={stat.label}
-                    className="rounded-xl border border-white/10 bg-[#0d0f14] p-5"
-                  >
-                    <p className="text-xs uppercase tracking-wider text-gray-400">
-                      {stat.label}
-                    </p>
-
-                    <p className="text-2xl font-black mt-3">
-                      {stat.value}
-                    </p>
-                  </div>
-                  )
+                    metric={stat.metric}
+                    label={stat.label}
+                    value={stat.value}
+                  />
                 ))}
               </div>
 

@@ -73,25 +73,27 @@ export default function EducationalMetric({
           </ul>
         </div>
 
-        <div className="border-t border-white/10 pt-4">
-          <h4 className="text-sm font-bold">
-            Related education
-          </h4>
+        {education.relatedResources.length > 0 && (
+          <div className="border-t border-white/10 pt-4">
+            <h4 className="text-sm font-bold">
+              Related education
+            </h4>
 
-          {education.relatedResources.map((resource) => (
-            <div
-              key={resource}
-              className="mt-3 rounded-lg border border-white/10 bg-white/5 p-3"
-            >
-              <p className="text-sm font-semibold">
-                {resource}
-              </p>
-              <p className="mt-1 text-xs text-gray-400">
-                Planned Education Center resource
-              </p>
-            </div>
-          ))}
-        </div>
+            {education.relatedResources.map((resource) => (
+              <div
+                key={resource}
+                className="mt-3 rounded-lg border border-white/10 bg-white/5 p-3"
+              >
+                <p className="text-sm font-semibold">
+                  {resource}
+                </p>
+                <p className="mt-1 text-xs text-gray-400">
+                  Planned Education Center resource
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </details>
   );
