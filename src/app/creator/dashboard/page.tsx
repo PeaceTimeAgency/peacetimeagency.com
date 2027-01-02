@@ -1,4 +1,5 @@
 import BackstagePerformance from "@/components/analytics/BackstagePerformance";
+import EducationalMetric from "@/components/education/EducationalMetric";
 import { getBackstageDisplay } from "@/lib/analytics/backstage-display";
 
 import Link from "next/link";
@@ -452,8 +453,16 @@ export default async function CreatorDashboard({ searchParams }: {
 
           {hasData ? (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-6 items-start">
                 {performance.map((stat) => (
+                  stat.label === "Average Watch Time" ? (
+                    <EducationalMetric
+                      key={stat.label}
+                      metric="averageWatchTime"
+                      label={stat.label}
+                      value={stat.value}
+                    />
+                  ) : (
                   <div
                     key={stat.label}
                     className="rounded-xl border border-white/10 bg-[#0d0f14] p-5"
@@ -466,6 +475,7 @@ export default async function CreatorDashboard({ searchParams }: {
                       {stat.value}
                     </p>
                   </div>
+                  )
                 ))}
               </div>
 
