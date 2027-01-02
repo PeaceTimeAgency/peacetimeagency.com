@@ -301,7 +301,7 @@ export default async function CreatorDashboard({ searchParams }: {
             Creator Development
           </p>
 
-          <div className="grid gap-5 md:grid-cols-2">
+          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
 
             <div className="flex flex-col rounded-2xl border border-[#ff365e]/20 bg-[#141720] p-6">
 
@@ -345,6 +345,28 @@ export default async function CreatorDashboard({ searchParams }: {
                 className="mt-5 rounded-xl border border-[#ff365e]/50 bg-[#ff365e]/10 px-6 py-3 text-center text-sm font-bold text-[#ff365e] transition hover:bg-[#ff365e] hover:text-white"
               >
                 View Coaching Notes
+              </Link>
+
+            </div>
+
+            <div className="flex flex-col rounded-2xl border border-[#ff365e]/20 bg-[#141720] p-6">
+
+              <h2 className="text-xl font-bold">
+                Education Center
+              </h2>
+
+              <p className="mt-3 flex-1 text-sm leading-relaxed text-gray-400">
+                Explore educational videos, tutorials
+                and proven creator development strategies.
+                Learn at your own pace and build your skills.
+              </p>
+
+              <Link
+                href="/creator/education"
+                prefetch={false}
+                className="mt-5 rounded-xl bg-[#ff365e] px-6 py-3 text-center text-sm font-bold text-white transition hover:bg-[#e82e53]"
+              >
+                Explore Education
               </Link>
 
             </div>
