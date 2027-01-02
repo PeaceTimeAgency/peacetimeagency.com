@@ -12,8 +12,9 @@ import {
 import { validateEducationLesson } from "@/lib/education/validation";
 
 export async function createLessonAction(
+  _previousState: { error: string | null },
   formData: FormData
-): Promise<void> {
+): Promise<{ error: string | null }> {
   const staff = await getStaffSession();
 
   if (!staff) {
@@ -40,7 +41,7 @@ export async function createLessonAction(
   try {
     data = validateEducationLesson(input);
   } catch {
-    redirect("/staff/education/new?error=validation");
+    return { error: "Please check your lesson fields and resource links." };
   }
 
   let lessonId: string;
@@ -49,7 +50,7 @@ export async function createLessonAction(
     const lesson = await createEducationLesson(data);
     lessonId = lesson.id;
   } catch {
-    redirect("/staff/education/new?error=save");
+    return { error: "Unable to save your lesson. Please try again." };
   }
 
   revalidatePath("/staff/education");
@@ -85,8 +86,9 @@ function refreshEducationPages(id: string) {
 }
 
 export async function updateLessonAction(
+  _previousState: { error: string | null },
   formData: FormData
-): Promise<void> {
+): Promise<{ error: string | null }> {
   await requireEducationAccess();
 
   const id = formData.get("id");
@@ -110,7 +112,7 @@ export async function updateLessonAction(
   const editPath = `/staff/education/${id}`;
 
   if (!Number.isSafeInteger(revision) || revision < 1) {
-    redirect(`${editPath}?error=revision`);
+    return { error: "Invalid lesson revision. Copy your changes before reloading." };
   }
 
   let data;
@@ -118,13 +120,13 @@ export async function updateLessonAction(
   try {
     data = validateEducationLesson(input);
   } catch {
-    redirect(`${editPath}?error=validation`);
+    return { error: "Please check your lesson fields and resource links." };
   }
 
   try {
     await updateEducationLesson(id, revision, data);
   } catch {
-    redirect(`${editPath}?error=save`);
+    return { error: "Unable to save changes. The lesson may have a newer revision. Copy your changes before reloading." };
   }
 
   refreshEducationPages(id);
