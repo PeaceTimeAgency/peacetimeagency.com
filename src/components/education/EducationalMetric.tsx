@@ -1,3 +1,5 @@
+import Link from "next/link";
+import type { EducationLesson } from "@/lib/education/types";
 import {
   metricEducation,
   type EducationMetricKey,
@@ -7,12 +9,17 @@ type Props = {
   metric: EducationMetricKey;
   label: string;
   value: string;
+  recommendedLessons?: Pick<
+    EducationLesson,
+    "id" | "title" | "authorName" | "youtubeVideoId" | "content" | "discordUrl"
+  >[];
 };
 
 export default function EducationalMetric({
   metric,
   label,
   value,
+  recommendedLessons = [],
 }: Props) {
   const education = metricEducation[metric];
 
@@ -73,27 +80,54 @@ export default function EducationalMetric({
           </ul>
         </div>
 
-        {education.relatedResources.length > 0 && (
-          <div className="border-t border-white/10 pt-4">
-            <h4 className="text-sm font-bold">
-              Related education
-            </h4>
+        <div className="border-t border-white/10 pt-4">
+          <h4 className="text-sm font-bold">
+            Recommended Education
+          </h4>
 
-            {education.relatedResources.map((resource) => (
-              <div
-                key={resource}
-                className="mt-3 rounded-lg border border-white/10 bg-white/5 p-3"
-              >
-                <p className="text-sm font-semibold">
-                  {resource}
-                </p>
-                <p className="mt-1 text-xs text-gray-400">
-                  Planned Education Center resource
-                </p>
-              </div>
-            ))}
-          </div>
-        )}
+          {recommendedLessons.length > 0 ? (
+            <div className="mt-3 space-y-3">
+              {recommendedLessons.map(lesson => (
+                <Link
+                  key={lesson.id}
+                  href={`/creator/education/${lesson.id}`}
+                  prefetch={false}
+                  className="block rounded-lg border border-white/10 bg-white/5 p-3 transition hover:border-primary/50 hover:bg-primary/5"
+                >
+                  <p className="break-words text-sm font-semibold">
+                    {lesson.title}
+                  </p>
+
+                  <p className="mt-2 text-xs text-gray-400">
+                    {[
+                      lesson.youtubeVideoId ? "Video" : null,
+                      lesson.content ? "Article" : null,
+                      lesson.discordUrl ? "Discord Resource" : null,
+                    ].filter(Boolean).join(" + ")}
+                    {" · By "}{lesson.authorName}
+                  </p>
+
+                  <p className="mt-3 text-xs font-semibold text-primary">
+                    View Lesson &rarr;
+                  </p>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-3 text-xs leading-relaxed text-gray-400">
+              Explore the Education Center for more
+              creator development resources.
+            </p>
+          )}
+
+          <Link
+            href="/creator/education"
+            prefetch={false}
+            className="mt-4 inline-block text-xs font-semibold text-primary"
+          >
+            Browse Education Center &rarr;
+          </Link>
+        </div>
       </div>
     </details>
   );

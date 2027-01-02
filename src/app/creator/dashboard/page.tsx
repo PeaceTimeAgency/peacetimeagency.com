@@ -1,5 +1,7 @@
 import BackstagePerformance from "@/components/analytics/BackstagePerformance";
 import EducationalMetric from "@/components/education/EducationalMetric";
+import { listPublishedLessons } from "@/lib/education/db";
+import type { EducationLesson } from "@/lib/education/types";
 import { getBackstageDisplay } from "@/lib/analytics/backstage-display";
 
 import Link from "next/link";
@@ -53,6 +55,12 @@ export default async function CreatorDashboard({ searchParams }: {
   if (!session) {
     redirect("/creator/login");
   }
+
+  const educationLessonsPromise = listPublishedLessons()
+    .catch((): EducationLesson[] => []);
+
+  const educationLessons = (await educationLessonsPromise)
+    .sort((a, b) => Number(b.featured) - Number(a.featured));
 
   async function handleLogout() {
     "use server";
@@ -491,6 +499,9 @@ export default async function CreatorDashboard({ searchParams }: {
                     metric={stat.metric}
                     label={stat.label}
                     value={stat.value}
+                    recommendedLessons={educationLessons
+                      .filter(lesson => lesson.metrics.includes(stat.metric))
+                      .slice(0, 3)}
                   />
                 ))}
               </div>
